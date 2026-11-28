@@ -220,8 +220,7 @@ def set_aside(log=print) -> Path | None:
         (out / 'uncommitted.diff').write_text(diff)
         files = git('diff', '--name-only', 'HEAD', cwd=TREE, check=False).stdout.split()
         log(f'tree/: set aside uncommitted changes to {len(files)} file(s): {", ".join(files[:5])}{" …" if len(files) > 5 else ""}')
-    if pending:
-        r = recorded()
+    if pending and (r := recorded()):
         git('format-patch', '--quiet', '-o', str(out), f'{r[1]}..HEAD', cwd=TREE)
         log(f'tree/: set aside {len(pending)} unexported commit(s)')
     log(f'tree/: saved in {out}')
