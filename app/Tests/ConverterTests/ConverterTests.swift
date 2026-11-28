@@ -136,6 +136,14 @@ import Testing
         #expect(Layer.parsePin("commit abc\n") == nil)
     }
 
+    @Test func treeWorkGetsSetAside() {
+        let dirty = "tree/ has uncommitted changes: commit them and run `layer.py export`, `layer.py assemble --set-aside` to save them aside and rebuild it, or `layer.py assemble --force` to throw them away"
+        #expect(Layer.assembleFix("/r", error: dirty) == "python3 '/r/scripts/layer.py' assemble --set-aside")
+        #expect(Layer.assembleFix("/r", error: "tree/ has 2 commit(s) not exported to layer/: run `layer.py export`").hasSuffix("--set-aside"))
+        #expect(Layer.assembleFix("/r", error: "git fetch failed") == "python3 '/r/scripts/layer.py' assemble")
+        #expect(!Layer.assembleDetail("/r", error: dirty).contains("--force"))
+    }
+
     @Test func localEngineParsesOnlyOnItsPin() {
         let up = String(repeating: "b", count: 40), pin = String(repeating: "a", count: 40)
         #expect(Layer.parseLocal("\(up) \(pin)\n", pin: pin) == up)

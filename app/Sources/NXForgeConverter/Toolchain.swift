@@ -107,9 +107,9 @@ enum Toolchain {
 
         let cloneTo = Settings.supportDir.appending(path: "nxforge").path
         v.append(Check(name: Toolchain.engineCheckName, why: "the conversion script, rewriter, host and shader tools", ok: repo != nil && assembleError == nil,
-                       detail: repo.map { r in assembleError.map { "\(r): engine tree not assembled: \($0)" } ?? r } ?? "not found: choose its folder, or clone it",
-                       fix: repo.map { r in assembleError != nil ? "python3 \(shq(r + "/" + Layer.script)) assemble" : "git clone \(forkURL) \(shq(cloneTo))" } ?? "git clone \(forkURL) \(shq(cloneTo))",
-                       short: repo.map { assembleError != nil ? "Tree not assembled" : $0.tildePath } ?? "Not found", symbol: "shippingbox"))
+                       detail: repo.map { r in assembleError.map { Layer.assembleDetail(r, error: $0) } ?? r } ?? "not found: choose its folder, or clone it",
+                       fix: repo.map { r in assembleError.map { Layer.assembleFix(r, error: $0) } ?? "git clone \(forkURL) \(shq(cloneTo))" } ?? "git clone \(forkURL) \(shq(cloneTo))",
+                       short: repo.map { r in assembleError.map { Layer.blockedByTreeWork($0) ? "Edits in tree/" : "Tree not assembled" } ?? r.tildePath } ?? "Not found", symbol: "shippingbox"))
 
         let xb = which("xcodebuild", path).flatMap { run($0, ["-version"], env: env) }
         v.append(Check(name: "Xcode", why: "the Metal compiler, clang and the macOS SDK", ok: xb?.ok == true,

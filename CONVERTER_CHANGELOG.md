@@ -4,6 +4,12 @@ The NXForge Converter (the Mac app under `app/`) has its own version, separate f
 
 What counts as the converter: everything under `app/` (the SwiftUI app, its tests, `bundle.sh`, `install.sh` and `make_icon.swift`).
 
+## 0.31.1 (2026-11-28)
+
+Shipped in NXForge 0.64.1.
+
+- **The NXForge engine row explains edits in tree/ and Fix all gets past them.** When the engine tree would not assemble because it holds changes that are not in the layer, the row reads "Edits in tree/", says what that means, and its fix (and so Fix all) is `layer.py assemble --set-aside`, which saves the changes as patches and rebuilds the tree, instead of the plain `assemble` that failed the same way every time. Code: `Layer.assembleFix`, `Layer.assembleDetail`. Tests: `LayeredEngine/treeWorkGetsSetAside`.
+
 ## 0.31.0 (2026-11-27)
 
 Shipped in NXForge 0.64.0.
