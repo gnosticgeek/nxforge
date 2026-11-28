@@ -8,6 +8,8 @@ The engine is seedds/nxnative exactly as published, pinned to one commit in laye
 the layer files as one last commit ("NXForge layer files"). Builds, the converter and the nxforge CLI run in tree/.
 
   layer.py assemble [--force]   make tree/ match the layer; a no-op while it already does. --force throws away edits in tree/
+  layer.py assemble --set-aside like --force, but first saves tree/'s uncommitted changes and unexported commits as patches
+                                in tree/'s git dir under nxforge-set-aside/<time>/ (what the converter's Fix all runs)
   layer.py status               the pin, how far nxnative's main is ahead of it, and whether tree/ is current
   layer.py update [REF]         move the pin to REF (default: nxnative's main, fetched) and assemble. A patch nxnative now has
                                 is dropped; a patch that no longer applies stops in tree/ (git am) for you to fix, then
@@ -34,6 +36,7 @@ tree/'s version back.
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import os
 import re
@@ -200,19 +203,51 @@ def unexported() -> list[str]:
     return git('rev-list', f'{r[1]}..HEAD', cwd=TREE).stdout.split()
 
 
-def assemble(force: bool = False, log=print) -> bool:
-    """Make tree/ match the layer. True when it changed. Raises LayerError when a patch does not apply (tree/ is left in git am)."""
+def set_aside(log=print) -> Path | None:
+    """Save tree/'s uncommitted changes (uncommitted.diff) and unexported commits (NNNN-*.patch) under
+    <tree gitdir>/nxforge-set-aside/<UTC time>/, so an assemble can replace tree/ without losing them. None when there is nothing.
+    Bring them back with `git -C tree apply <dir>/uncommitted.diff` and `git -C tree am <dir>/0*.patch`."""
+    d = tree_gitdir()
+    if d is None:
+        return None
+    diff = git('diff', '--binary', 'HEAD', cwd=TREE, check=False).stdout if git('rev-parse', '--verify', '-q', 'HEAD', cwd=TREE, check=False).returncode == 0 else ''
+    pending = unexported()
+    if not diff.strip() and not pending:
+        return None
+    out = d / 'nxforge-set-aside' / datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    out.mkdir(parents=True, exist_ok=True)
+    if diff.strip():
+        (out / 'uncommitted.diff').write_text(diff)
+        files = git('diff', '--name-only', 'HEAD', cwd=TREE, check=False).stdout.split()
+        log(f'tree/: set aside uncommitted changes to {len(files)} file(s): {", ".join(files[:5])}{" …" if len(files) > 5 else ""}')
+    if pending:
+        r = recorded()
+        git('format-patch', '--quiet', '-o', str(out), f'{r[1]}..HEAD', cwd=TREE)
+        log(f'tree/: set aside {len(pending)} unexported commit(s)')
+    log(f'tree/: saved in {out}')
+    return out
+
+
+def assemble(force: bool = False, log=print, keep: bool = False) -> bool:
+    """Make tree/ match the layer. True when it changed. Raises LayerError when a patch does not apply (tree/ is left in git am).
+    keep: when tree/ has edits, unexported commits or a stopped git am, save them (set_aside) and assemble anyway."""
     url, commit = engine()
+    if keep and TREE.exists() and (TREE / '.git').exists() and not is_current():
+        if dirty() or unexported() or in_am():
+            set_aside(log)
+            force = True
     if TREE.exists() and (TREE / '.git').exists():
-        if in_am():
+        if in_am() and not force:
             raise LayerError('tree/ is in the middle of applying patches (git am): finish with `layer.py continue` (or '
                              '`continue --skip`), then `layer.py export`; or `layer.py assemble --force` to start again')
         if not force and is_current():
             return False
         if not force and dirty():
-            raise LayerError('tree/ has uncommitted changes: commit them and run `layer.py export`, or `layer.py assemble --force` to throw them away')
+            raise LayerError('tree/ has uncommitted changes: commit them and run `layer.py export`, `layer.py assemble --set-aside` '
+                             'to save them aside and rebuild it, or `layer.py assemble --force` to throw them away')
         if not force and (pending := unexported()):
-            raise LayerError(f'tree/ has {len(pending)} commit(s) not exported to layer/: run `layer.py export`, or `layer.py assemble --force` to throw them away')
+            raise LayerError(f'tree/ has {len(pending)} commit(s) not exported to layer/: run `layer.py export`, `layer.py assemble '
+                             '--set-aside` to save them aside and rebuild it, or `layer.py assemble --force` to throw them away')
     ensure_commit(url, commit)
     if not (TREE / '.git').exists():
         git('worktree', 'prune')
@@ -503,7 +538,7 @@ def status(log=print) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
-    a_as = sub.add_parser('assemble'); a_as.add_argument('--force', action='store_true')
+    a_as = sub.add_parser('assemble'); a_as.add_argument('--force', action='store_true'); a_as.add_argument('--set-aside', action='store_true')
     sub.add_parser('status'); sub.add_parser('export'); sub.add_parser('path')
     a_ca = sub.add_parser('carried'); a_ca.add_argument('--offline', action='store_true')
     a_up = sub.add_parser('update'); a_up.add_argument('ref', nargs='?')
@@ -515,7 +550,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == 'path':
             print(TREE)
         elif a.cmd == 'assemble':
-            print('tree/ is current' if not assemble(a.force) else 'tree/ assembled')
+            print('tree/ is current' if not assemble(a.force, keep=a.set_aside) else 'tree/ assembled')
         elif a.cmd == 'status':
             status()
         elif a.cmd == 'carried':

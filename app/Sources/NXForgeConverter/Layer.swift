@@ -37,6 +37,25 @@ enum Layer {
         return last.isEmpty ? "scripts/layer.py assemble failed" : last.replacingOccurrences(of: "layer.py: ", with: "")
     }
 
+    /// Whether a failed assemble stopped on work in tree/ that is not in the layer (uncommitted edits, commits not exported, a
+    /// stopped git am): `layer.py assemble --set-aside` saves that work as patches beside tree/ and assembles anyway.
+    static func blockedByTreeWork(_ error: String) -> Bool {
+        error.contains("uncommitted changes") || error.contains("not exported") || error.contains("middle of applying patches")
+    }
+
+    /// The Toolchain page's fix for a tree/ that would not assemble: with --set-aside when work in tree/ blocked it, so Fix all
+    /// does not stop on the same error (Converter 0.31.1).
+    static func assembleFix(_ repo: String, error: String) -> String {
+        "python3 \(shq(repo + "/" + script)) assemble" + (blockedByTreeWork(error) ? " --set-aside" : "")
+    }
+
+    /// What the Toolchain page says about a tree/ that would not assemble.
+    static func assembleDetail(_ repo: String, error: String) -> String {
+        guard blockedByTreeWork(error) else { return "\(repo): engine tree not assembled: \(error)" }
+        return "\(repo)/tree has changes that are not part of NXForge's layer (often a file a test or a build rewrote), so it was not rebuilt. "
+            + "Fix sets them aside as patches (Terminal shows where) and rebuilds the engine tree."
+    }
+
     /// The nxnative commit pinned at a ref of the checkout ("origin/main", "HEAD"); nil when the ref has no layer (from before 0.19.0).
     static func pin(repo: String, ref: String, git: (String, [String]) -> String?) -> String? {
         guard let text = git(repo, ["show", "\(ref):\(engineFile)"]) else { return nil }
