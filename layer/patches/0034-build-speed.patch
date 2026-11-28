@@ -137,7 +137,7 @@ diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
 index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a982ecbad7 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -3688,8 +3688,9 @@ def cleanup(mode, work, versions, pkg_ver, survey=None, everything=False):
+@@ -3688,8 +3688,9 @@ def cleanup_build(mode, work, versions, pkg_ver, survey=None, everything=False):
          if p.exists() or p.is_symlink(): gone.append(p.relative_to(work.parent)); rmtree(p)
      before = free_gb(work)
      if everything:
@@ -148,7 +148,7 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
      else:
          for p in sorted(ex.iterdir()) if ex.is_dir() else []:
              if p.name not in versions: drop(p)
-@@ -3700,7 +3701,8 @@ def cleanup(mode, work, versions, pkg_ver, survey=None, everything=False):
+@@ -3700,7 +3701,8 @@ def cleanup_build(mode, work, versions, pkg_ver, survey=None, everything=False):
      freed = max(free_gb(work) - before, 0)
      if gone: say(f'cleanup ({mode}): deleted {", ".join(str(p) for p in gone)}; {freed:.1f} GB freed')
      else: say(f'cleanup ({mode}): nothing to delete')
@@ -241,8 +241,8 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
          rmtree(work / TMP)
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save goes to Saves/ beside it (~/Library/Application Support/nxnative/{app:016X}/ where that folder is not writable), its log to ~/Library/Logs/nxnative/{app:016X}.log')
--        if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
-+        if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir, clean in ('shaders', 'all'))
+-        if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
++        if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir, clean in ('shaders', 'all'))
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Mac app', patched)
          return
@@ -250,8 +250,8 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
      if not keep:
          for d in [ex] + [r['ex'] for r in programs.values()]: say(f'deleting the extracted game files: {d}'); rmtree(d)
      say(f'done: {out_ipa} ({out_ipa.stat().st_size / 2**30:.1f} GB)')
--    if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
-+    if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir, clean in ('shaders', 'all'))
+-    if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
++    if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir, clean in ('shaders', 'all'))
      if separate: say_push_romfs(romfs, bundle_id)
      report_profile_status(g, reg, pkg_ver, derived, provisional, patched=patched)
  

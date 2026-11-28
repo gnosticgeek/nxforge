@@ -2,6 +2,10 @@
 
 NXForge releases are tagged `vX.Y.Z` on `main` ([UPSTREAM.md](UPSTREAM.md#versions) has the rules). Each entry lists what NXForge adds on top of [nxnative](https://github.com/seedds/nxnative); upstream's own changes come in through the merges it names.
 
+## 0.64.2 (2026-11-28)
+
+- **Builds with a cleanup setting no longer crash at the very end.** Since 0.61.0 upstream's `main()` hands its exit stack to `_main()` under the name `cleanup`, which hid NXForge's own `cleanup()` there: every build with CLEANUP / `--cleanup` set to unused, shaders or all made the app and then stopped with "TypeError: 'ExitStack' object is not callable" before tidying the build folder (NEOGEO POCKET COLOR SELECTION Vol.1, 28 Nov). NXForge's function is now `cleanup_build()`, and `test_nsp_cleanup.py` checks that `_main()` calls no module function its own parameters hide. Apps those builds made are fine; a build folder they left untidied is cleaned by the next build. No game needs a rebuild.
+
 ## 0.64.1 (2026-11-28)
 
 - **Fix all no longer stops on "tree/ has uncommitted changes"** (Converter 0.31.1, [CONVERTER_CHANGELOG.md](CONVERTER_CHANGELOG.md)). When the engine tree has edits or commits that are not in the layer (Tom's had a `dmsh_chain.h` regenerated on 23 Nov), the Toolchain page says so ("Edits in tree/") and Fix all runs the new `layer.py assemble --set-aside`: it saves those changes as patches in tree/'s git dir under `nxforge-set-aside/<time>/` (`uncommitted.diff`, one `.patch` per unexported commit), then rebuilds tree/. `layer.py assemble --force` now also gets past a stopped `git am`, as its message always said. No engine change, no game needs a rebuild.

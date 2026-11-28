@@ -1371,7 +1371,7 @@ index 291b6a1b76a7a42fb484375f56f15a6031b4d3d0..d982dd225f572a432d75b5dc140c93d2
      return write_mac_programs(first, runs)
  
  
-+def cleanup(mode, work, versions, pkg_ver, survey=None, everything=False):
++def cleanup_build(mode, work, versions, pkg_ver, survey=None, everything=False):
 +    """CLEANUP / --cleanup after a successful build (mode 'unused' or 'all'). Deleted in either mode: extract/ folders of versions this build did not use (an update since replaced by a newer
 +    one, a version that cannot be built), patched_ / nro_ folders and keys of versions other than the packed one, *.partial folders, tmp/, and survey (the survey of a game that has a profile now).
 +    everything ('all', for an IPA or a Mac app, which need nothing from <id>_build): every other entry of <id>_build too but logs/ (the converter's detailed log), profile/ (a provisional or
@@ -1618,7 +1618,7 @@ index 291b6a1b76a7a42fb484375f56f15a6031b4d3d0..d982dd225f572a432d75b5dc140c93d2
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
 -            f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
 +            f'open it from Finder. Its save goes to Saves/ beside it (~/Library/Application Support/nxnative/{app:016X}/ where that folder is not writable), its log to ~/Library/Logs/nxnative/{app:016X}.log')
-+        if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
++        if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Mac app', patched)
          return
@@ -1643,7 +1643,7 @@ index 291b6a1b76a7a42fb484375f56f15a6031b4d3d0..d982dd225f572a432d75b5dc140c93d2
          if programs: cmd = cmd.replace(' && ', f' && DM_PROGRAMS={shlex.quote(str(programs))} ', 1)
          say(f'done: the game runs on the Mac with this command (its save in {work / "run/save"}, kept from run to run; DM_WINDOW=1 opens a window, DM_AUDIO=1 plays sound):')
          PROG.say(cmd)
-+        if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir)
++        if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir)
          if seen_shaders: say(f'a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what {work / "run/host.log"} names, or without it for the whole map')
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Mac build', patched)
          return
@@ -1665,7 +1665,7 @@ index 291b6a1b76a7a42fb484375f56f15a6031b4d3d0..d982dd225f572a432d75b5dc140c93d2
          say(f'Xcode derived data: {work / "xcode-derived-data"}')
          if separate: say_push_romfs(romfs, bundle_id)
          say('choose the game scheme in Xcode, select your Team and iPhone or iPad, then Run (Release)')
-+        if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir)
++        if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir)
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Xcode project', patched)
          return
      watch = IpaWatch(repo, work / 'ipa', out_ipa)
@@ -1678,7 +1678,7 @@ index 291b6a1b76a7a42fb484375f56f15a6031b4d3d0..d982dd225f572a432d75b5dc140c93d2
      if not keep:
          for d in [ex] + [r['ex'] for r in programs.values()]: say(f'deleting the extracted game files: {d}'); rmtree(d)
      say(f'done: {out_ipa} ({out_ipa.stat().st_size / 2**30:.1f} GB)')
-+    if clean != 'off': cleanup(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
++    if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir, clean == 'all')
      if separate: say_push_romfs(romfs, bundle_id)
      report_profile_status(g, reg, pkg_ver, derived, provisional, patched=patched)
  
