@@ -143,8 +143,28 @@ struct DrawnBack: View {
 struct DrawnSpine: View {
     let name: String
     let tint: Color
+    var console: Console = .switch1
 
     var body: some View {
+        if console == .gba { cardboard } else { plastic }
+    }
+
+    /// a Game Boy Advance box's, drawn lying down (CoverArt.spine stands it up, so it reads top to bottom as on a real box):
+    /// the system's name at its head in a band, the game's name after it, on the game's colour
+    var cardboard: some View {
+        HStack(spacing: 0) {
+            Text("GAME BOY ADVANCE").font(.system(size: 13, weight: .heavy)).tracking(1).foregroundStyle(.white.opacity(0.92))
+                .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 10)
+                .frame(width: 150, height: 92).background(Color(red: 0.24, green: 0.2, blue: 0.55))
+            Text(name).font(.system(size: 26, weight: .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.35)
+                .padding(.horizontal, 18).frame(width: 350, height: 92)
+        }
+        .background(ZStack { Color.black; tint.opacity(0.85) })
+        .frame(width: 500, height: 92)
+        .clipped()
+    }
+
+    var plastic: some View {
         ZStack {
             Color.black
             tint.opacity(0.8)
@@ -255,7 +275,21 @@ enum CoverArt {
     static func spine(_ g: StageGame) -> NSImage? {
         let store = CoverStore.shared
         if let i = store.image(g.coverKey, .spine) { return i }
-        return store.drawn(g.coverKey + "-spine") { render(DrawnSpine(name: g.name, tint: tint(g))) }
+        return store.drawn(g.coverKey + "-spine") {
+            let img = render(DrawnSpine(name: g.name, tint: tint(g), console: g.console))
+            return g.console == .gba ? img.flatMap(standUp) : img
+        }
+    }
+
+    /// A picture drawn lying down, stood up a quarter turn clockwise
+    static func standUp(_ img: NSImage) -> NSImage? {
+        guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let ctx = CGContext(data: nil, width: cg.height, height: cg.width, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.translateBy(x: 0, y: CGFloat(cg.width))
+        ctx.rotate(by: -.pi / 2)
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        return ctx.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: img.size.height, height: img.size.width)) }
     }
 }
 

@@ -2,6 +2,10 @@
 
 NXForge releases are tagged `vX.Y.Z` on `main` ([UPSTREAM.md](UPSTREAM.md#versions) has the rules). Each entry lists what NXForge adds on top of [nxnative](https://github.com/seedds/nxnative); upstream's own changes come in through the merges it names.
 
+## 0.65.0 (2026-12-02)
+
+- **Game Boy Advance box art, and the spine shelf for GBA** (Converter 0.32.0, [CONVERTER_CHANGELOG.md](CONVERTER_CHANGELOG.md)). New `scripts/gba_art.py` scrapes the LaunchBox Games Database headless: it reads LaunchBox's published `Metadata.zip`, matches the games folder (and its Japan and Homebrew folders) by No-Intro name on this Mac, and downloads front, back and spine scans in the cartridge's own region first, the cartridge photo, the clear logo, fan art as wide art where there is none, up to 12 screenshots (title screen first) and the details (overview, publisher, release date, genres, players, trailer), into the converter's covers folder under each game's title ID. European spine scans that are the box's legal side are skipped for another region's real spine. Tom's library: 97 of 100 games matched (not: Klonoa Heroes, uCity Advance, With the Last Moonbeam). Showcase's Shelf in the Game Boy Advance room stands the games as cardboard boxes in their own shapes. No engine change, no game needs a rebuild.
+
 ## 0.64.2 (2026-11-28)
 
 - **Builds with a cleanup setting no longer crash at the very end.** Since 0.61.0 upstream's `main()` hands its exit stack to `_main()` under the name `cleanup`, which hid NXForge's own `cleanup()` there: every build with CLEANUP / `--cleanup` set to unused, shaders or all made the app and then stopped with "TypeError: 'ExitStack' object is not callable" before tidying the build folder (NEOGEO POCKET COLOR SELECTION Vol.1, 28 Nov). NXForge's function is now `cleanup_build()`, and `test_nsp_cleanup.py` checks that `_main()` calls no module function its own parameters hide. Apps those builds made are fine; a build folder they left untidied is cleaned by the next build. No game needs a rebuild.

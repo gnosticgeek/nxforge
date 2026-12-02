@@ -4,6 +4,15 @@ The NXForge Converter (the Mac app under `app/`) has its own version, separate f
 
 What counts as the converter: everything under `app/` (the SwiftUI app, its tests, `bundle.sh`, `install.sh` and `make_icon.swift`).
 
+## 0.32.0 (2026-12-02)
+
+Shipped in NXForge 0.65.0.
+
+- **The spine shelf for Game Boy Advance games.** On Showcase's Shelf a GBA game stands as the cardboard box it came in: square (a Japanese box narrower), its width from its own front scan and its depth from its spine scan (about an inch), printed all round with no clear sleeve, and shorter than a Switch case when the two share a shelf. The row spaces each box by its own depth and leaves room for the wider box in front. A game with no spine scan gets a drawn GBA spine: the system's name in a band at its head and the game's name below, on the game's colour. Code: `ShelfShape`, `ShelfLayout.x(_:centres:at:first:pitch:)`, `DrawnSpine.cardboard`, `CoverArt.standUp`. Tests: `TheatreBookletsAndTheShelf/gameBoyAdvanceBoxesStandOnTheShelfInTheirOwnShapes`.
+- **The Game Boy Advance room shows every cartridge**, built or not (A converts one in seconds), instead of only the built ones.
+- **Real cartridges on the Museum wall.** A GBA game with a cartridge photo (`<title ID>-cart.png`, from `scripts/gba_art.py`) shows it on the shelf in place of the drawn cartridge. Code: `CoverStore.media`.
+- **A GBA game's details and screenshots come from LaunchBox** (`scripts/gba_art.py`), and Nintendo's store is no longer searched for GBA games, so its files are kept.
+
 ## 0.31.1 (2026-11-28)
 
 Shipped in NXForge 0.64.1.

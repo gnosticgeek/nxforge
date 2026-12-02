@@ -477,6 +477,20 @@ final class CoverStore {
         return nil
     }
 
+    /// A Game Boy Advance game's cartridge or clear logo (<key>-cart.png, <key>-logo.png: scripts/gba_art.py)
+    func media(_ key: String, _ kind: String) -> NSImage? {
+        let _ = revision
+        let k = key + "-" + kind
+        if let i = memory[k] { return i }
+        if absent.contains(k) { return nil }
+        if let i = NSImage(contentsOf: Self.dir.appending(path: k + ".png")), i.isValid, i.size.width > 0 {
+            memory[k] = i
+            return i
+        }
+        absent.insert(k)
+        return nil
+    }
+
     /// The game's wide art, when it was downloaded and the setting is on
     func hero(_ key: String) -> NSImage? {
         guard showHeroes else { return nil }
