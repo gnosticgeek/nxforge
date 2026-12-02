@@ -20,6 +20,7 @@ it or in the folder NXForge builds in.
 | `gba/host/` | NXForge's own: a Rust library (`nxgba`, C API in `nxgba.h`) around gba-recomp's machine, with cartridge saves, cheats, Enhanced audio and save states; `nxgba-run`, a tool that runs a game with no window; and the Mac player (`mac/gba_front_mac.m`). |
 | `scripts/gba_engine.py` | `assemble`, `build` (the translator, the library, the player), `where`. |
 | `scripts/gba_build.py` | Converts one game. The NXForge app runs it; it also runs by hand. |
+| `scripts/gba_art.py` | Box art (front, back, spine), cartridge photos, logos, screenshots and details for a games folder, scraped headless from the LaunchBox Games Database into the app's covers folder. `python3 scripts/gba_art.py /path/to/gba` (needs Pillow). |
 | `library/gba/` | Optional notes per game (`<CODE>-<first 8 of SHA-1>.md`), and entry points earlier conversions found (`.labels`), so the next conversion of that game translates them the first time. |
 
 ## Converting a game

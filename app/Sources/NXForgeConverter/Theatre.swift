@@ -348,12 +348,15 @@ extension AppModel {
     /// lately (newest first), then as the front end orders them
     func theatreGames() -> [StageGame] { theatreList(theatrePool(theatreTheme == .wii ? .wii : .showcase)) }
 
-    /// The games a theme picks from: Trailer every game, built or not; the others the built ones (every game when none is built)
+    /// The games a theme picks from: Trailer every game, built or not; the others the built ones (every game when none is built),
+    /// except in the Game Boy Advance room, which shows every cartridge
     func theatrePool(_ theme: TheatreTheme? = nil) -> [StageGame] {
         let every = theatreScoped()
         if (theme ?? theatreTheme) == .trailer { return every }
         // the Wii theme: the games Dolphin plays, and only those
         let games = (theme ?? theatreTheme) == .wii ? every.filter(\.console.dolphin) : every
+        // the Game Boy Advance room is the whole cartridge collection: A converts one that is not built yet in seconds
+        if theatreSystem == .gba { return games }
         let built = games.filter { $0.app != nil }
         return built.isEmpty ? games : built
     }

@@ -2,6 +2,8 @@
 // focus is drawn out of the row and turned to face you; left and right run along the shelf, the one in the hand slides back
 // and the next comes out. The right stick turns the case in front. Each case is a real box (TheatreSolid), so the spines'
 // art, the covers' edges and the turn are all the same object.
+// Game Boy Advance games stand as the cardboard boxes they came in (0.32.0): square, about an inch deep, each the shape of its own
+// scanned front and spine (ShelfShape), shorter than a Switch case when the two share a shelf.
 import simd
 import SwiftUI
 
@@ -76,6 +78,9 @@ enum ShelfLayout {
     static let out = 170.0, grow = 0.16, turn = 0.3, lift = 16.0
     static let distance = 2100.0
 
+    /// a Game Boy Advance box: 140 mm square, its spine 26 mm (the median of the LaunchBox scans, ShelfShape)
+    static let cartBox = 400.0, cartBoxMixed = height * 140 / 170, cartSpine = 0.184
+
     static func shown(index: Int, count: Int) -> ClosedRange<Int>? {
         guard count > 0 else { return nil }
         return max(index - reach, 0)...min(index + reach, count - 1)
@@ -90,11 +95,56 @@ enum ShelfLayout {
         return (d < 0 ? -1 : 1) * (a < 1 ? a * first : first + (a - 1) * pitch)
     }
 
+    /// A case's place along a row of cases of their own depths: `c` the spines' middles laid end to end (ShelfShape.centres), `at`
+    /// the place in front (part way between two as the row slides), `first` how far the first spine either side of the case in
+    /// front is from the middle. With every depth the same it is `x(_:)`.
+    static func x(_ k: Int, centres c: [Int: Double], at: Double, first: Double, pitch p: Double) -> Double {
+        let lo = Int(at.rounded(.down)), hi = Int(at.rounded(.up))
+        let cl = c[lo] ?? c[hi] ?? 0, ch = c[hi] ?? cl
+        let here = cl + (ch - cl) * (at - Double(lo)), d = Double(k) - at
+        let a = min(abs(d), 1)
+        return (d < 0 ? -1 : 1) * a * (first - p) + ((c[k] ?? 0) - here)
+    }
+
     /// spine out in the row, turned to face you in front
     static func yaw(_ d: Double) -> Double { .pi / 2 + (turn - .pi / 2) * pull(d) }
 
     /// how lit a spine is, by its distance along the shelf
     static func light(_ d: Double) -> Double { max(1 - 0.022 * max(abs(d) - 1, 0), 0.45) }
+}
+
+/// One case's measurements on the shelf, in 1080ths of the height: a Switch case's are fixed; a Game Boy Advance box takes its
+/// width from its front's shape and its depth from its spine's (most are square, a few European ones a little wider), and is
+/// shorter when it shares the shelf with Switch cases
+struct ShelfShape: Equatable {
+    var width = ShelfLayout.width, height = ShelfLayout.height, depth = ShelfLayout.depth
+    var cardboard = false
+
+    @MainActor static func of(_ g: StageGame, mixed: Bool) -> ShelfShape {
+        guard g.console == .gba else { return ShelfShape() }
+        let h = mixed ? ShelfLayout.cartBoxMixed : ShelfLayout.cartBox
+        let store = CoverStore.shared
+        return of(front: store.image(g.coverKey, .front)?.size, spine: store.image(g.coverKey, .spine)?.size, height: h)
+    }
+
+    /// (tested) a front of a box's shape sets the width (American and European boxes are square, Japanese ones narrower);
+    /// a spine of a spine's shape sets the depth
+    static func of(front: CGSize?, spine: CGSize?, height h: Double) -> ShelfShape {
+        var aspect = 1.0, deep = ShelfLayout.cartSpine
+        if let f = front, f.height > 0, (0.6...1.25).contains(f.width / f.height) { aspect = f.width / f.height }
+        if let s = spine, s.height > 0, (0.12...0.26).contains(s.width / s.height) { deep = s.width / s.height }
+        return ShelfShape(width: h * aspect, height: h, depth: h * deep, cardboard: true)
+    }
+
+    /// the spines' middles laid end to end along the shelf, 5 apart, for the cases `range` holds
+    static func centres(_ shapes: [Int: ShelfShape], _ range: ClosedRange<Int>) -> [Int: Double] {
+        var out: [Int: Double] = [:], x = 0.0
+        for k in range {
+            if let p = out[k - 1], let a = shapes[k - 1]?.depth { x = p + a / 2 + 5 + (shapes[k]?.depth ?? 0) / 2 }
+            out[k] = x
+        }
+        return out
+    }
 }
 
 /// The board the cases stand on: its top, seen a little from above, and its front edge
@@ -150,9 +200,17 @@ struct ShelfCases: View {
             let at = slide.step(to: index, now: ctx.date, still: still || frozen)
             ZStack {
                 if let range = ShelfLayout.shown(index: index, count: games.count) {
+                    let mixed = games.contains { $0.console == .gba } && games.contains { $0.console != .gba }
+                    let shapes = Dictionary(uniqueKeysWithValues: range.map { ($0, ShelfShape.of(games[$0], mixed: mixed)) })
+                    let centres = ShelfShape.centres(shapes, range)
+                    let held = shapes[min(max(Int(at.rounded()), range.lowerBound), range.upperBound)] ?? ShelfShape()
+                    // room either side of the case in front for its own width
+                    let first = ShelfLayout.gap + max(held.width - ShelfLayout.width, 0) * (1 + ShelfLayout.grow) / 2 + (held.depth + 5) / 2
                     ForEach(range, id: \.self) { k in
                         let d = Double(k) - at
-                        ShelfCase(game: games[k], d: d, stick: abs(CaseStick.x) > 0.15 ? CaseStick.x : 0, keep: abs(d) < 1 ? model.keepsake(games[k]) : nil)
+                        ShelfCase(game: games[k], d: d, x: ShelfLayout.x(k, centres: centres, at: at, first: first, pitch: held.depth + 5),
+                                  shape: shapes[k] ?? ShelfShape(), stick: abs(CaseStick.x) > 0.15 ? CaseStick.x : 0,
+                                  keep: abs(d) < 1 ? model.keepsake(games[k]) : nil)
                             .zIndex(-abs(d))
                     }
                 }
@@ -175,18 +233,23 @@ struct ShelfCases: View {
 struct ShelfCase: View {
     let game: StageGame
     let d: Double
+    /// its place along the shelf (ShelfLayout.x)
+    let x: Double
+    var shape = ShelfShape()
     let stick: Double
     var keep: CaseKeepsake?
     @Environment(\.tu) private var u
 
     var body: some View {
         let e = ShelfLayout.pull(d)
-        let w = ShelfLayout.width * u, h = ShelfLayout.height * u, depth = ShelfLayout.depth * u
+        let w = shape.width * u, h = shape.height * u, depth = shape.depth * u
         let dist = ShelfLayout.distance * u
-        let m = Solid.move(ShelfLayout.x(d) * u, -ShelfLayout.lift * e * u, ShelfLayout.out * e * u) * Solid.scale(1 + ShelfLayout.grow * e)
+        // a shorter box stands on the same board
+        let drop = (ShelfLayout.height - shape.height) / 2
+        let m = Solid.move(x * u, (drop - ShelfLayout.lift * e) * u, ShelfLayout.out * e * u) * Solid.scale(1 + ShelfLayout.grow * e)
             * Solid.turnX(0.04 * e) * Solid.turnY(ShelfLayout.yaw(d) + stick * 1.1 * e)
         let red = game.console == .switch2
-        let plastic = red ? Color(red: 0.62, green: 0.06, blue: 0.09) : Color(white: 0.2)
+        let plastic = shape.cardboard ? CoverArt.tint(game).mix(with: .black, by: 0.35) : red ? Color(red: 0.62, green: 0.06, blue: 0.09) : Color(white: 0.2)
         let light = ShelfLayout.light(d)
         ZStack {
             ForEach(Solid.box(width: w, height: h, depth: depth)) { f in
@@ -203,6 +266,33 @@ struct ShelfCase: View {
     }
 
     @ViewBuilder func face(_ side: Solid.BoxSide, plastic: Color, e: Double) -> some View {
+        if shape.cardboard { card(side, plastic: plastic, e: e) } else { plasticFace(side, plastic: plastic, e: e) }
+    }
+
+    /// a cardboard box: printed all round, square edges, no sleeve; the far side carries the spine's print too
+    @ViewBuilder func card(_ side: Solid.BoxSide, plastic: Color, e: Double) -> some View {
+        let r = 2 * u
+        switch side {
+        case .front: art(CoverArt.front(game)).overlay(fold).overlay { if let keep, e > 0.01 { CaseKeepsakes(keep: keep, seed: game.coverKey).opacity(e) } }.clipShape(.rect(cornerRadius: r))
+        case .back: art(CoverArt.back(game)).overlay(fold).clipShape(.rect(cornerRadius: r))
+        case .left, .right:
+            art(CoverArt.spine(game))
+                .overlay(LinearGradient(colors: [.white.opacity(0.10), .clear, .black.opacity(0.16)], startPoint: .leading, endPoint: .trailing))
+        case .top, .bottom:
+            plastic.overlay(LinearGradient(colors: [.white.opacity(0.12), .clear], startPoint: .top, endPoint: .bottom))
+        }
+    }
+
+    /// the light on a card face: a soft sheen, and the crease where it folds
+    var fold: some View {
+        ZStack {
+            LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .white.opacity(0.08), location: 0.5), .init(color: .clear, location: 0.65)],
+                           startPoint: UnitPoint(x: -0.3, y: 0), endPoint: UnitPoint(x: 1.3, y: 1))
+            RoundedRectangle(cornerRadius: 2 * u).strokeBorder(.black.opacity(0.3), lineWidth: 1 * u)
+        }
+    }
+
+    @ViewBuilder func plasticFace(_ side: Solid.BoxSide, plastic: Color, e: Double) -> some View {
         switch side {
         case .front: art(CoverArt.front(game)).overlay(sleeve).overlay { if let keep, e > 0.01 { CaseKeepsakes(keep: keep, seed: game.coverKey).opacity(e) } }.clipShape(.rect(cornerRadius: 9 * u))
         case .back: art(CoverArt.back(game)).overlay(sleeve).clipShape(.rect(cornerRadius: 9 * u))

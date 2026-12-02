@@ -509,7 +509,17 @@ struct MuseumPiece: View {
             .overlay(focused ? RoundedRectangle(cornerRadius: r).strokeBorder(lamp.opacity(0.9), lineWidth: 2 * u) : nil)
     }
 
-    var cartridge: some View {
+    @ViewBuilder var cartridge: some View {
+        // the real cartridge, photographed (scripts/gba_art.py); else one drawn with the box's front as its label
+        if let img = CoverStore.shared.media(game.coverKey, "cart") {
+            Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                .overlay { if focused { CartShape().stroke(lamp.opacity(0.9), lineWidth: 2 * u) } }
+        } else {
+            drawnCartridge
+        }
+    }
+
+    var drawnCartridge: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .top) {

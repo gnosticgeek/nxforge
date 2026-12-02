@@ -2732,6 +2732,27 @@ import Testing
         #expect(l.light(0) == 1 && l.light(40) >= 0.45)
     }
 
+    @Test func gameBoyAdvanceBoxesStandOnTheShelfInTheirOwnShapes() {
+        let l = ShelfLayout.self
+        // a square box with a spine scanned at 0.184 of its height; a picture of no box's shape leaves it square
+        let s = ShelfShape.of(front: CGSize(width: 800, height: 800), spine: CGSize(width: 184, height: 1000), height: 400)
+        #expect(s.cardboard && s.width == 400 && abs(s.depth - 73.6) < 1e-9)
+        #expect(ShelfShape.of(front: CGSize(width: 2560, height: 1280), spine: CGSize(width: 1000, height: 200), height: 400).width == 400)
+        #expect(ShelfShape.of(front: nil, spine: nil, height: 400).depth == 400 * l.cartSpine)
+        // with every case alike the row is the plain one, as it slides too
+        let shapes = Dictionary(uniqueKeysWithValues: (0...8).map { ($0, ShelfShape()) })
+        let c = ShelfShape.centres(shapes, 0...8)
+        let first = l.gap + l.pitch / 2
+        for at in [4.0, 4.3, 4.5] {
+            for k in 0...8 { #expect(abs(l.x(k, centres: c, at: at, first: first, pitch: l.pitch) - l.x(Double(k) - at)) < 1e-9) }
+        }
+        // deeper boxes sit further apart, and the row still never doubles back
+        let mixed = Dictionary(uniqueKeysWithValues: (0...8).map { ($0, $0 % 2 == 0 ? ShelfShape() : s) })
+        let cm = ShelfShape.centres(mixed, 0...8)
+        var last = -Double.infinity
+        for k in 0...8 { let x = l.x(k, centres: cm, at: 4, first: first, pitch: l.pitch); #expect(x > last); last = x }
+    }
+
     @Test func aPageTurnHasItsSound() {
         #expect(!TheatreSynth.samples(.page).isEmpty && TheatreSynth.samples(.page).allSatisfy { abs($0) <= 1 })
     }
