@@ -15,10 +15,10 @@ takes that frame as a stall and does not pay its lateness back. DM_NVN_PAUSE_WAR
  4 files changed, 68 insertions(+)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 29be1100d35b7988b53d459cd2abda94851112c7..e8d0f11f1921b8491d1258714f3011a132ba08ec 100644
+index 4cb88521cfb5f5f7f28174573bba1c017c00a9dd..e7c6ff5c38ac9bba8785685c8c3d6c3dc1d8166e 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -26645,6 +26645,41 @@ static void sub_cut_begin(void) { g_cut_draw0 = g_stat_draw; }
+@@ -26643,6 +26643,41 @@ static void sub_cut_begin(void) { g_cut_draw0 = g_stat_draw; }
  // DM_FSTEP_PROBE_RAMP=1 (default) / 0 / ab: a frame-step probe's grace is renewed while its frames keep getting cheaper (nvn_fstep.h FSTEP_RAMP), the time macOS's GPU clock takes to rise for the shorter deadline
  static int probe_ramp_mode(void) { static int m = -1; if (m < 0) m = sw_mode("DM_FSTEP_PROBE_RAMP", 1); return m; }
  int mtl_probe_ramp_on(void) { return sw_on(probe_ramp_mode()); }
@@ -60,7 +60,7 @@ index 29be1100d35b7988b53d459cd2abda94851112c7..e8d0f11f1921b8491d1258714f3011a1
  // Whether a segment may end here, the pass aside: pass_split_try ends a pass only when the commit after it will be made
  static int sub_cut_ready(void) {
      int n = cut_draws();
-@@ -28926,6 +28961,7 @@ static int present_now(id<MTLTexture> src, uint64_t serial, double period, uint6
+@@ -28924,6 +28959,7 @@ static int present_now(id<MTLTexture> src_in, uint64_t serial, double period, ui
      if (atomic_load(&g_gpu_lost) || atomic_load(&g_present_suspended)) return 0;
      CAMetalLayer *layer = (__bridge CAMetalLayer *)front_metal_layer();
      if (!layer) return 0;

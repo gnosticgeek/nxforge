@@ -18,10 +18,10 @@ Check: make -C dm/gfx/tests GAME=<id> check_t_rt_lossy (Mac).
  create mode 100644 dm/gfx/tests/t_rt_lossy.m
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index e5213a64fb22177d722d732862686804a0c2d00d..ac4e1ac8c1768c179d5866263c384a0f0ab13efb 100644
+index 524a94623ef0b72d144536829efe2030ecf2c0ca..4ee62a86f46f439e07aab9680aab7ad28982ba83 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -5005,6 +5005,24 @@ static inline void tex_lsize(const tex_t *t, unsigned l, uint32_t *w, uint32_t *
+@@ -5004,6 +5004,24 @@ static inline void tex_lsize(const tex_t *t, unsigned l, uint32_t *w, uint32_t *
      *w = l < 32 ? MAX(t->d.width >> l, 1u) : 1u; *h = l < 32 ? MAX(H >> l, 1u) : 1u;
      if (z) *z = l < 32 ? MAX(Z >> l, 1u) : 1u;
  }
@@ -46,7 +46,7 @@ index e5213a64fb22177d722d732862686804a0c2d00d..ac4e1ac8c1768c179d5866263c384a0f
  // In-place upgrade: when the original texture was not created with PixelFormatView (off by default, to keep Apple GPU lossless compression) but a different-format view is needed, create a new one with the original spec + PixelFormatView, copy over every slice × level, and replace the registration.
  // Count: across the 4 screens character select / camp / wilderness / combat, 17473 textures needed a different-format view 0 times, so this is a fallback and does not rely on predicting which textures need it
  // The same upgrade adds render-target usage for a whole-level clear (clear_tex) of a texture made without it: Monster Hunter Rise clears a 32x80 packaged one
-@@ -8230,7 +8248,7 @@ static void *tex_mtl_resolve(const tex_t *ct, int *in_storage, int retired, id<M
+@@ -8229,7 +8247,7 @@ static void *tex_mtl_resolve(const tex_t *ct, int *in_storage, int retired, id<M
          if (!mt) mt = image_texture(t, d);
          if (!mt) mt = pool_heap_texture(t, d);
          if (mt) tex_meta_set(mt, t, TEX_META_GPU_ONLY, 0);

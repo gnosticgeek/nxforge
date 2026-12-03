@@ -36,10 +36,10 @@ index 1da8db2558978b0b95112cb12838cd84bab30fd7..c67bccbcdf8c48ab4b42fcbf443da920
  - [Unused border corrections retain sample registers](../../../docs/reference/rendering.md#unused-border-corrections-retain-sample-registers): about 1.5 ms of GPU a frame at 1080p ([measurements](#unused-border-corrections)).
  - [A DualSense's microphone over Bluetooth](../../../docs/reference/audio.md#a-dualsenses-microphone-over-bluetooth): not usable on a Mac. GameController reads the controller's mic frames as button presses and sticks, and the Mac's 15 ms Bluetooth polling carries 43 of its 100 frames a second, so the launcher offers the controller's mic only over USB, where its matched USB HID device is selected and unmuted before capture (verified on a DualSense over USB on M5 Pro / macOS 27.2 with #1822's capture; retest on `main`, multi-DualSense hardware, and DualSense Edge remain open).
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index e8d0f11f1921b8491d1258714f3011a132ba08ec..3603c525c99a3d79ec76309d484b823c60f89f43 100644
+index e7c6ff5c38ac9bba8785685c8c3d6c3dc1d8166e..3a4395e65de7feef10a013ebcefbf09228acbaca 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -11001,10 +11001,15 @@ static inline int pool_seen_t(int id_, int dtt) {
+@@ -11000,10 +11000,15 @@ static inline int pool_seen_t(int id_, int dtt) {
      if (dtt < 0 || dtt >= POOL_SEEN_TYPES) return pool_seen(id_);
      return id_ >= 0 && id_ < (int)(POOL_SEEN_WORDS * 32) && (g_seen_typed[seen_sec(dtt)][(unsigned)id_ >> 5] >> (id_ & 31) & 1);
  }
@@ -55,7 +55,7 @@ index e8d0f11f1921b8491d1258714f3011a132ba08ec..3603c525c99a3d79ec76309d484b823c
      g_seen_done[(unsigned)id_ >> 5] &= ~b;
      for (unsigned s_ = 0; s_ < POOL_SEEN_TYPES; s_++) {
          g_seen_typed[s_][(unsigned)id_ >> 5] &= ~b;
-@@ -11033,6 +11038,23 @@ static void pool_mark_warm(uint64_t frames) {
+@@ -11032,6 +11037,23 @@ static void pool_mark_warm(uint64_t frames) {
  // The NVN target a registration is read as: its view's, if the view sets one
  static int tex_reg_target_of(const tex_t *t, const view_t *v) { return v && v->set_target ? (int)v->target : t->d.target; }
  static int tex_reg_target(const treg_t *r) { return tex_reg_target_of(&r->t, r->has_v ? &r->v : NULL); }
@@ -79,7 +79,7 @@ index e8d0f11f1921b8491d1258714f3011a132ba08ec..3603c525c99a3d79ec76309d484b823c
  void mtl_reg_tex_gone(int tid) {
      os_unfair_lock_lock(&g_rmu);
      if (tid >= 0 && tid < g_ntreg && g_treg[tid].ok) treg_gone(&g_treg[tid]);
-@@ -11055,12 +11077,16 @@ void mtl_reg_tex(int tid, const tex_t *t, const view_t *v) {
+@@ -11054,12 +11076,16 @@ void mtl_reg_tex(int tid, const tex_t *t, const view_t *v) {
          // Ocarina of Time allocates 15-18 GB against a 909 MB budget on a 24 GB Mac, and when its streaming replaced the 17 textures of the castle town wall's material set (3-7 MB each,
          // each step registered twice, 4-5 frames apart), each registration's first read found the dummy, and the wall, the rocks and the trees drew black for one frame, twice (PR #2022).
          // A render target no pass has written stays the dummy all the same (pool_unwritten_target). A texture streamed into an ID no shader has read yet holds its stand-in until its first read (pool_stand, issue #1969)
@@ -97,7 +97,7 @@ index e8d0f11f1921b8491d1258714f3011a132ba08ec..3603c525c99a3d79ec76309d484b823c
          rr->retired = 0; rr->transient_sub = 0; rr->evicted = 0; rr->used = 0;
          if (t && t->serial) {
              rr->retired = !own_tex_live(t->serial);
-@@ -17119,23 +17145,33 @@ static void pool_seen_scan(void) {
+@@ -17118,23 +17144,33 @@ static void pool_seen_scan(void) {
      uint32_t forked = 0;
      uint64_t f = atomic_load(&g_cur_frame); if (f != g_walk_frame) { g_walk_frame = f; g_walk_spent = 0; g_walk_req = 0; }
      if (g_stand_todo_n) pool_stand_scan(&forked);

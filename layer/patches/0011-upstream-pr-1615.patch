@@ -18,7 +18,7 @@ set holds after its next commit. DM_NVN_GUARD_DEVICE=1 keeps the old measure.
  2 files changed, 15 insertions(+), 3 deletions(-)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 45b637647cb19ca94c81ef5c4f310bc19984877d..29be1100d35b7988b53d459cd2abda94851112c7 100644
+index c950010c8fbcaf7e32fabd5ec1700cb90250c70c..4cb88521cfb5f5f7f28174573bba1c017c00a9dd 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -595,6 +595,10 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {

@@ -177,7 +177,7 @@ index 5013f428693a33fb5f9c98fa0c29c8d496551319..86de4b16160de8a883fcd362d71b74e7
  // whether its content may have changed since an upload (a mapping in its range newer than gen, or a physical page behind it written after the dirty-page stamp), and the write
  // protection of the physical pages behind it (taken before an upload, as for any packaged texture)
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d046128aee 100644
+index 8b2a6bc7a617ac86958a43feb3124c5871dda54c..8c059672fa61b9c415ea4681c5af9cadff793b7a 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -1873,14 +1873,30 @@ void mtl_pool_replace(const void *const *del, int ndel, const void *const *add,
@@ -224,7 +224,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
  static id<MTL4ComputeCommandEncoder> blit_buf(uint64_t rlo, uint64_t rhi, uint64_t wlo, uint64_t whi) {
      g_wr_epoch++;
      g_blit_alias = 1;   // before blit_raw, so an encoder it opens starts with alias visibility
-@@ -5258,6 +5276,12 @@ static int up_lost_take(id tex) {   // This texture's upload was dropped: take i
+@@ -5257,6 +5275,12 @@ static int up_lost_take(id tex) {   // This texture's upload was dropped: take i
      if (!tex) return 0; os_unfair_lock_lock(&g_up_lost_lk); int hit = [g_up_lost containsObject:tex]; if (hit) { [g_up_lost removeObject:tex]; atomic_store(&g_up_lost_n, (int)g_up_lost.allObjects.count); atomic_fetch_add(&g_up_lost_redo, 1); } os_unfair_lock_unlock(&g_up_lost_lk); return hit;
  }
  static void up_diag(void);
@@ -237,7 +237,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
  static void up_flush(void) {
      up_owner_check("up_flush");
      if (!g_up_cb) return;
-@@ -5290,6 +5314,7 @@ static void up_flush(void) {
+@@ -5289,6 +5313,7 @@ static void up_flush(void) {
      NSArray *dsts = targets.allObjects;
      static int lost_at = -2; static uint64_t batch_n; if (lost_at == -2) { const char *e = getenv("DM_TEST_UP_LOST"); lost_at = e ? atoi(e) : -1; } int fake_lost = dsts.count && lost_at > 0 && (int)++batch_n == lost_at;
      MTL4CommitOptions *o = [MTL4CommitOptions new];
@@ -245,7 +245,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
      atomic_fetch_add(&g_up_pending, 1);
      [o addFeedbackHandler:^(id<MTL4CommitFeedback> f) {
          if (f.error) { MLOG("[RED] upload command buffer execution error: %s", f.error.description.UTF8String); res_top_once(f.error); gpu_lost_check(f.error, "upload"); }
-@@ -5315,6 +5340,7 @@ static void up_flush(void) {
+@@ -5314,6 +5339,7 @@ static void up_flush(void) {
          } else {
              up_complete(slot);
          }
@@ -253,7 +253,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
      }];
      res_commit();
      cb_end(cb, nil);
-@@ -5658,12 +5684,50 @@ static void rb_swap_rows(uint8_t *p, size_t wb, size_t rows, size_t nz, size_t r
+@@ -5657,12 +5683,50 @@ static void rb_swap_rows(uint8_t *p, size_t wb, size_t rows, size_t nz, size_t r
  // nil elsewhere (or if it is refused: the caller looks the address up as usual). The GPU only reads it, so it is made over the pages the upload has just protected, not through pool_buf,
  // which would make them writable again and the texture count as written at once
  static uint64_t g_up_src_made;   // source buffers made (t_upload_src)
@@ -304,7 +304,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
      uintptr_t pg = (uintptr_t)getpagesize(), a = (uintptr_t)addr & ~(pg - 1), b = ((uintptr_t)addr + len + pg - 1) & ~(pg - 1);
      // The staging budget does not count guest pages. End the batch only between textures so its completion can release those pages without invalidating a source already being assembled.
      size_t budget = up_src_budget();
-@@ -10445,13 +10509,28 @@ typedef struct { tex_t t; int ok; view_t v; int has_v; void *view, *view_fam; ui
+@@ -10444,13 +10508,28 @@ typedef struct { tex_t t; int ok; view_t v; int has_v; void *view, *view_fam; ui
                   void *palt[5], *palt_of[5]; uint64_t palt_rid[5];   // Four layered views (pool_lk) and the sampled buffer's float view. Pool snapshots can keep all of them at once.
                   void *alt, *alt_of; uint64_t alt_rid; uint8_t alt_type;   // alt: compatible view used when the shader's declared type differs from view (tex_fit), alt_of = the view it was built from
                   void *im, *im_of; uint64_t im_rid;                       // im: the view an image slot reads in the shader's pixel class (img_fit), im_of = the view it was built from
@@ -334,7 +334,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
  // Texture ID views are valid for an epoch (view_ser), not for every serial table change: ser_sync takes the notes (own_note) and sends only the IDs registered with a noted serial
  // down the slow path; a change without a note starts a new epoch, which sends them all (what every g_ser_gen bump did before). A battle map in Fire Emblem: Fortune's Weave changes a
  // few serials a frame (the per-stage program ring in bind_stages among them), and each change made the next pool walk (pool_gpu) resolve all ~5,000 IDs again, 2 ms a frame.
-@@ -10605,18 +10684,26 @@ static void treg_drop_stand(treg_t *r) {
+@@ -10604,18 +10683,26 @@ static void treg_drop_stand(treg_t *r) {
      if (r->stand) { defer_obj_unref((__bridge id)r->stand); CFRelease(r->stand); r->stand = NULL; r->stand_rid = 0; g_stand_live--; }
      r->stand_no = 0;
  }
@@ -371,7 +371,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
  }
  static void treg_retire_serial(uint64_t ser) {
      // Finalize retires the API object, not the descriptor's copied metadata.
-@@ -10796,9 +10883,15 @@ static vc_set *vc_set_new(const void *pool) {
+@@ -10795,9 +10882,15 @@ static vc_set *vc_set_new(const void *pool) {
      s->pool = pool; s->cap = VC_WAYS; s->k = s->k0; s->view = s->v0;
      return s;
  }
@@ -387,7 +387,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
      for (unsigned i = 0; i < s->n; i++) if (s->view[i]) { defer_obj_unref((__bridge id)s->view[i]); CFRelease(s->view[i]); }
      if (s->k && s->k != s->k0) free(s->k);
      if (s->view && s->view != s->v0) free(s->view);
-@@ -10820,7 +10913,7 @@ static vc_set *vc_set_for(id<MTLTexture> base, const void *pool) {   // base's e
+@@ -10819,7 +10912,7 @@ static vc_set *vc_set_for(id<MTLTexture> base, const void *pool) {   // base's e
      if (!held) return NULL;
      if (g_vc.n >= VC_MAX) nvn_hm_clear(&g_vc, vc_set_free);
      if (!(s = vc_set_new(pool))) return NULL;
@@ -396,7 +396,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
      return s;
  }
  // The owner tables hold an uploaded texture's package, so the package keeps views of its backing and
-@@ -10908,6 +11001,7 @@ void mtl_vc_stats(unsigned *n, uint64_t *hit, uint64_t *made, uint64_t *uncached
+@@ -10907,6 +11000,7 @@ void mtl_vc_stats(unsigned *n, uint64_t *hit, uint64_t *made, uint64_t *uncached
  static void tb2_gone_clear(void);
  static void vc_drop_pool(const void *pool) {   // caller holds g_rmu
      tb2_gone_clear();
@@ -404,7 +404,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
      for (uint32_t i = 0; i < g_vc.cap;) {   // a deletion shifts later entries back into slot i: look at it again
          vc_set *s = g_vc.vals[i];
          if (s && s->pool == pool) { uint64_t a; memcpy(&a, g_vc.keys + (size_t)i * 8, 8); nvn_hm_del(&g_vc, &a); vc_set_free(s); }
-@@ -11050,7 +11144,9 @@ static void treg_finalize_pool(const void *pool, void (^drop_owner)(const uint64
+@@ -11049,7 +11143,9 @@ static void treg_finalize_pool(const void *pool, void (^drop_owner)(const uint64
      size_t ns = 0, cap = sizeof stack_sers / sizeof stack_sers[0];
      os_unfair_lock_lock(&g_rmu);
      vc_drop_pool(pool);
@@ -415,7 +415,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
          if (!g_treg[i].ok || (const void *)g_treg[i].t.pool != pool) continue;
          if (g_treg[i].t.serial) {
              if (ns == cap) {
-@@ -11178,6 +11274,11 @@ void mtl_reg_tex(int tid, const tex_t *t, const view_t *v) {
+@@ -11177,6 +11273,11 @@ void mtl_reg_tex(int tid, const tex_t *t, const view_t *v) {
              nvn_hm_put(&g_treg_serial, &t->serial, (void *)(uintptr_t)(id_ + 1));
              os_unfair_lock_unlock(&g_treg_ser_lk);
          }
@@ -427,7 +427,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
      }
      // The scan can remove a gone ID before an identical registration revives it.
      if ((!same || was_gone) && t && !rr->sp && t->pool && nvn_sparse_pool(t->pool)) {
-@@ -20845,7 +20946,7 @@ static int tex_storage_overlap(const tex_t *a, const tex_t *b) {
+@@ -20844,7 +20945,7 @@ static int tex_storage_overlap(const tex_t *a, const tex_t *b) {
      if (!a->mem || !b->mem) return 0;
      uint64_t x = (uint64_t)a->mem, y = (uint64_t)b->mem;
      if (!a->L.size || !b->L.size || a->L.size > UINT64_MAX - x || b->L.size > UINT64_MAX - y) return 1;
@@ -436,7 +436,7 @@ index e837763b035b761c4a74a8896ae8ecbe27d0ddef..739c3cffaa8d3fa1d870140b49df73d0
  }
  static int g_samples_fb_left;   // draw_samples_rt: a fragment texture that is a colour attachment does not count: fb_prepare answers for it, as for any draw of a pass
  static const char *g_dsr_why;   // what draw_samples_rt found (the pass dump's split line)
-@@ -26755,7 +26856,7 @@ int mtl_fps_target(void) { static int env = -2; if (env == -2) { const char *e =
+@@ -26753,7 +26854,7 @@ int mtl_fps_target(void) { static int env = -2; if (env == -2) { const char *e =
  // Cut only when no encoder is open and no pass is deferred / merged / hoisted; commit this batch's uploads first (later draws use them). The fence signal and completion work stay on the last segment only: the queue executes in commit order and every encoder starts with a queue barrier
  // A buffer → texture copy is cut after as well, at the next pass boundary whatever the draw count (g_cut_copy, set by copy_b2t). It can run while the host encodes the rest.
  // The cut starts the already encoded work promptly. Record-time staging handles a source recycled by the CPU before encoding even reaches the copy (hle_nvn.c).

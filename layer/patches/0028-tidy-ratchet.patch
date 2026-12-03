@@ -53,7 +53,7 @@ index 66dd2832846fda89c9bda1f0c19b3878b732ad2f..86f16f3d6c809e3e84d112c4d5a930d3
      *e=(geo_ix_ent){.key=*key,.lo=lo,.hi=hi,.nu=nu,.words=words,.unique=n_unique,.raw_n=raw_n,.bytes=bytes};
      memcpy(e->data,raw,raw_n);memcpy(e->data+raw_n,map,words*4);memcpy(e->data+raw_n+words*4,unique,n_unique*4);
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index ac4e1ac8c1768c179d5866263c384a0f0ab13efb..c82889f03c3cc1413df6a57dfbd968f63b4fc26b 100644
+index 4ee62a86f46f439e07aab9680aab7ad28982ba83..ec0a0c44a3ef1384da0800ae21536ad5c14e2fd0 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -3718,7 +3718,7 @@ static void post(post_op o) {
@@ -65,7 +65,7 @@ index ac4e1ac8c1768c179d5866263c384a0f0ab13efb..c82889f03c3cc1413df6a57dfbd968f6
  }
  // A submission's visibility buffer, taken from the ring at its first pass that counts samples: most submissions count none (a compute piece, a copy, a piece between two waits),
  // and one buffer each at their start kept the ring's 8 in flight as the allocators were. The ring holds one for every submission that can be in flight (VIS_RING), so one is
-@@ -10231,7 +10231,7 @@ static NvShader *shader_load_z(NSString *pc, int stage, int layer, int zero, uin
+@@ -10230,7 +10230,7 @@ static NvShader *shader_load_z(NSString *pc, int stage, int layer, int zero, uin
      if (o->rf.has_c1) c1_store(o);
      NSString *ext = g_cb_ext[[pc hasSuffix:@"_b"] ? [pc substringToIndex:pc.length - 2] : pc];   // bytes each uniform slot can read (cb_len), storage slots never written (sb_ro)
      for (NSString *f in [ext componentsSeparatedByString:@" "]) { int r = 0, n = 0;
@@ -74,7 +74,7 @@ index ac4e1ac8c1768c179d5866263c384a0f0ab13efb..c82889f03c3cc1413df6a57dfbd968f6
          else if (sscanf(f.UTF8String, "s%d", &r) == 1 && r >= 0 && r < 32) o->sb_ro |= 1u << r; }
      return o;
  }
-@@ -10263,7 +10263,7 @@ static NvShader *shader_get_z(NSString *pc, int stage, int zero) {
+@@ -10262,7 +10262,7 @@ static NvShader *shader_get_z(NSString *pc, int stage, int zero) {
      uint32_t gen = atomic_load(&g_depth_dev_gen);
      NSString *ck = shcache_key(pc, stage, zero);
      if (!g_shcache) g_shcache = [NSMutableDictionary dictionary];
@@ -83,7 +83,7 @@ index ac4e1ac8c1768c179d5866263c384a0f0ab13efb..c82889f03c3cc1413df6a57dfbd968f6
      if (o) {
          if (stage == 0 && o->vs_dev_gen != gen) { o->vs_dev_gen = gen; atomic_fetch_add(&g_vs_loaded, 1); }
          return o;
-@@ -28725,10 +28725,9 @@ static int up_mfx_encode(NvShader *cs) {
+@@ -28723,10 +28723,9 @@ static int up_mfx_encode(NvShader *cs) {
      int ti = -1, oi = -1;
      if (!up_mfx_1tex_1img(cs, &ti, &oi)) return 0;
      int tin = bound_tex_id(bound_tex(5, cs->rf.b[ti].reg)), tout = cs->rf.b[oi].reg < 32 ? bound_tex_id(bound_img(5, cs->rf.b[oi].reg)) : -1;

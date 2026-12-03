@@ -65,7 +65,7 @@ index 6c25979a822609b9b24a5f709f6864134a2612b8..94c2faf16171952f36d88c422e44bc8d
      dm_fps_lock_tick();   // after the frame step: at 120 fps the target follows the hold just decided
      static uint64_t prev_in, prev_out, prev_pass, prev_draw;
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index c82889f03c3cc1413df6a57dfbd968f63b4fc26b..d40ed2744acc82f711000013e2fe8dad361a8732 100644
+index ec0a0c44a3ef1384da0800ae21536ad5c14e2fd0..27f8e51b10742b8baa9966b0205ee18e9291d674 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -240,6 +240,7 @@ static _Atomic int g_present_link_env;   // Whether DM_PRESENT_LINK was set at s
@@ -76,7 +76,7 @@ index c82889f03c3cc1413df6a57dfbd968f63b4fc26b..d40ed2744acc82f711000013e2fe8dad
  static uint64_t g_pq_done;
  static uint64_t g_pq_read;
  static id<MTLResidencySet> g_res, g_snap_res;   // g_snap_res: the present snapshots' textures (snap_take)
-@@ -29086,9 +29087,10 @@ static int present_now(id<MTLTexture> src, uint64_t serial, double period, uint6
+@@ -29084,9 +29085,10 @@ static int present_now(id<MTLTexture> src_in, uint64_t serial, double period, ui
      if (g_grab_cb && g_fi_phase != FI_HELD) grab_present(src, crop, layer.drawableSize);   // Game picture needed by the whole-window screenshot (peek without the lock first; the real take locks inside the function)
      if (atomic_load_explicit(&g_cap_pending, memory_order_acquire) && g_fi_phase != FI_HELD) grab_capture(src, crop);   // Clean native-resolution screenshot (dm_gfx_capture_next)
      if (atomic_load(&g_recorder_on) && g_fi_phase != FI_HELD) record_present(src, crop);   // NXForge: the video recorder's frame (capture_mac.m)
@@ -88,7 +88,7 @@ index c82889f03c3cc1413df6a57dfbd968f63b4fc26b..d40ed2744acc82f711000013e2fe8dad
      if (!dr) return 0;
      int alloc_i = g_fg_owing ? 3 + (int)(g_fg_shown % 3) : (int)(ticket % 3);
      if (!g_present_alloc4[alloc_i]) {   // frame generation's own three, at its first picture after a generated frame
-@@ -29618,6 +29620,7 @@ static void *link_main(void *arg) {   // Display link thread: started when switc
+@@ -29616,6 +29618,7 @@ static void *link_main(void *arg) {   // Display link thread: started when switc
      g_link_started = 0;
      return NULL;
  }
@@ -96,7 +96,7 @@ index c82889f03c3cc1413df6a57dfbd968f63b4fc26b..d40ed2744acc82f711000013e2fe8dad
  static void link_sync(void) {   // Called every frame by the game's present thread: aligns the display link object's state to g_dm_present_link and the power-saving mode (can change at run time)
      static int applied;
      pthread_mutex_lock(&g_pq_mu);
-@@ -29657,6 +29660,7 @@ static void link_sync(void) {   // Called every frame by the game's present thre
+@@ -29655,6 +29658,7 @@ static void link_sync(void) {   // Called every frame by the game's present thre
      static int gvrr_was; int gvrr = !g_present_link_env && want == 1 && mtl_vrr_fps() > 0 && front_screen_max_fps() >= 120;
      if (gvrr != gvrr_was) { gvrr_was = gvrr; MLOG("display link: %s (frame %llu)", gvrr ? "120 Hz for the game's VRR rate (DM_PRESENT_LINK=1 keeps 60 Hz)" : "60 Hz again (game VRR cleared or screen below 120 Hz)", (unsigned long long)atomic_load(&g_cur_frame)); }
      if (gvrr) want = 2;
