@@ -14,8 +14,10 @@ Subject: tidy-ratchet: the clang-tidy ratchet on bee218d9: seven analyzer
  dm/gfx/tests/t_vk_renderdragon.m      | 2 +-
  dm/gfx/vk/hle_vk.m                    | 2 +-
  dm/host/hle_audio.c                   | 2 +-
+ dm/host/tests/t_err.c                 | 5 +++--
+ dm/host/tests/t_err_dialog_mac.m      | 2 +-
  dm/tools/lint_c_baseline.tsv          | 4 +---
- 10 files changed, 16 insertions(+), 17 deletions(-)
+ 12 files changed, 20 insertions(+), 20 deletions(-)
 
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
 index 4ca5a3d046d3ff274c7c3bc2801c9e322479a246..6c25979a822609b9b24a5f709f6864134a2612b8 100644
@@ -186,6 +188,40 @@ index 430ff9e1bfb8772193cef4f492e954041dd407ca..344420999e08d81e92c5c73d8c30b043
          if (a->mute) memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
      }
      return noErr;
+diff --git a/dm/host/tests/t_err.c b/dm/host/tests/t_err.c
+index 0ed8d30918ca97280a023b6bd1bdc5d07048cb24..92d3c150c5d01a66bdc1512334b1bd5d42b7fdf6 100644
+--- a/dm/host/tests/t_err.c
++++ b/dm/host/tests/t_err.c
+@@ -49,13 +49,14 @@ static void *hook(const char *name) {
+ static char logbuf[16384];
+ static FILE *log_file; static int saved_err;
+ static void log_begin(void) {
+-    fflush(stderr); saved_err = dup(2); log_file = tmpfile(); dup2(fileno(log_file), 2);
++    fflush(stderr); saved_err = dup(2); log_file = tmpfile(); if (!log_file) { perror("t_err: tmpfile"); exit(1); } dup2(fileno(log_file), 2);   // NXForge: checked (clang-tidy)
+     atomic_store(&calls, 0); atomic_store(&seen_wait, 0); atomic_store(&seen_applet, 0);
+     got_title[0] = got_text[0] = 0;
+ }
+ static void log_end(void) {
+     fflush(stderr); dup2(saved_err, 2); close(saved_err);
+-    rewind(log_file); size_t n = fread(logbuf, 1, sizeof logbuf - 1, log_file); logbuf[n] = 0; fclose(log_file);
++    if (fseek(log_file, 0, SEEK_SET)) { perror("t_err: fseek"); exit(1); }   // NXForge: fseek, not rewind, and its result checked (clang-tidy)
++    size_t n = fread(logbuf, 1, sizeof logbuf - 1, log_file); logbuf[n] = 0; fclose(log_file);
+ }
+ 
+ static void (*show_result)(Result), (*show_code)(uint64_t), (*show_variant)(const void *), (*show_app)(const void *);
+diff --git a/dm/host/tests/t_err_dialog_mac.m b/dm/host/tests/t_err_dialog_mac.m
+index 74787587dd68afa9879dc4d3ce879076ac622321..efd698355f25751670d82edbf36c279d660abdff 100644
+--- a/dm/host/tests/t_err_dialog_mac.m
++++ b/dm/host/tests/t_err_dialog_mac.m
+@@ -48,7 +48,7 @@ static void *modal_worker(void *arg) {
+         [NSApp stop:nil];
+         NSEvent *wake = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0
+                                           timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0];
+-        [NSApp postEvent:wake atStart:YES];
++        if (wake) [NSApp postEvent:wake atStart:YES];   // NXForge: otherEventWithType is nullable (clang-tidy)
+     });
+     return NULL;
+ }
 diff --git a/dm/tools/lint_c_baseline.tsv b/dm/tools/lint_c_baseline.tsv
 index 44ebe10ffc656bb7fddd08e166ca7b381aa58f85..8ae2eefda61c34cd2b8ab585ab25505911900aa9 100644
 --- a/dm/tools/lint_c_baseline.tsv
