@@ -15,7 +15,7 @@ takes that frame as a stall and does not pay its lateness back. DM_NVN_PAUSE_WAR
  4 files changed, 68 insertions(+)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 84dc3cc343eead2d9ae61e02ad5bb16397ac224e..d388531085547cdf5883943ad369831813a824e1 100644
+index dfcfa96c40174bf8af93a029750bfdcce253bd68..07d06dd464482d67fb9262a83eda36bc679af480 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -26643,6 +26643,41 @@ static void sub_cut_begin(void) { g_cut_draw0 = g_stat_draw; }

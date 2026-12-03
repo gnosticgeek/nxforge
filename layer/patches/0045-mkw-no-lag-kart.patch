@@ -177,7 +177,7 @@ index 5013f428693a33fb5f9c98fa0c29c8d496551319..86de4b16160de8a883fcd362d71b74e7
  // whether its content may have changed since an upload (a mapping in its range newer than gen, or a physical page behind it written after the dirty-page stamp), and the write
  // protection of the physical pages behind it (taken before an upload, as for any packaged texture)
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 511d0a279d10409835d6d9c8ef85f5caf199a630..d191d0f65dc8d02f1a54ad870cf0ef09dcdff890 100644
+index e9e3aff74764a003d56ee793f9bfb3277ef4b3f0..ed7dd96546e81972cba798448e09e70521997a31 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -1873,14 +1873,30 @@ void mtl_pool_replace(const void *const *del, int ndel, const void *const *add,

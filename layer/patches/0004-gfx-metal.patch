@@ -11,7 +11,7 @@ Subject: gfx-metal: Metal backend: present filters, AA, aniso floor, watchdog,
  dm/gfx/nvn/nvn_dirty.c             |   8 +-
  dm/gfx/nvn/nvn_geometry.inc        |   1 +
  dm/gfx/nvn/nvn_mtl.h               |   1 +
- dm/gfx/nvn/nvn_mtl.m               | 989 ++++++++++++++++++++++++++---
+ dm/gfx/nvn/nvn_mtl.m               | 991 ++++++++++++++++++++++++++---
  dm/gfx/nvn/nvn_owner.h             |   2 +
  dm/gfx/nvn/nvn_owner.m             |   2 +
  dm/gfx/tests/Makefile              |  37 +-
@@ -24,12 +24,12 @@ Subject: gfx-metal: Metal backend: present filters, AA, aniso floor, watchdog,
  dm/gfx/tests/t_dlss_mfx.m          |   2 +-
  dm/gfx/tests/t_loop_state.m        |   4 +-
  dm/gfx/tests/t_present_crop.m      | 118 ++++
- dm/gfx/tests/t_present_rescue.m    |  31 +-
+ dm/gfx/tests/t_present_rescue.m    |  37 +-
  dm/gfx/tests/t_sbw.m               |  10 +
  dm/gfx/tests/t_tg_spill.m          |   2 +-
  dm/gfx/tests/t_upscaler_mfx.m      |   2 +-
  dm/gfx/tests/t_view_swizzle.m      |   2 +-
- 24 files changed, 1303 insertions(+), 143 deletions(-)
+ 24 files changed, 1307 insertions(+), 147 deletions(-)
 
 diff --git a/dm/gfx/README.md b/dm/gfx/README.md
 index 4ad653b60d029be12a4f96c18d2a7c7a908796b4..96eb6d8998725b1e75a4cdaade83fbc70490fa4f 100644
@@ -377,7 +377,7 @@ index 08883d13a7cf1720653cd7546f1ca7c23577428e..43f15ae9368a3bd73d7dd9b0fca619d4
  void mtl_set_depth_zero(int on);          // NVN depth mode: 1 = near is 0 (D3D / Metal), 0 = near is -w (GL, NVN's default); picks the vertex shaders' entry point (see shader_load in nvn_mtl.m)
  void mtl_device_reset_depth(void);        // Reset depth mode to NVN's default (near = -w) and clear the per-device loaded-vertex counter on nvnDeviceInitialize
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index f08a1640cea7f47368b115d9fdb7b59623810652..ba46107966fae46d97843991d177a33ad9f4412f 100644
+index f08a1640cea7f47368b115d9fdb7b59623810652..f40a88176294c80f48149125730e175e44e40861 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -3,6 +3,13 @@
@@ -1073,7 +1073,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..ba46107966fae46d97843991d177a33a
 +            static int nl; if (nl++ < 8) MLOG("GPU-only pool %p (%llu MB): its render targets share one placement heap of %llu MB", p->mem, (unsigned long long)(p->size >> 20), (unsigned long long)(size >> 20)); }
 +    }
 +    pthread_mutex_unlock(&g_smu);
-+    if (!h || at + need.size > h->heap.size) return nil;
++    if (!h || at + need.size > h->heap.size) return nil;   // NOLINT(clang-analyzer-osx.cocoa.RetainCount): h is ARC-owned here; the map keeps its own reference from CFBridgingRetain above
 +    id<MTLTexture> mt = [h->heap newTextureWithDescriptor:d offset:at]; if (!mt) return nil;
 +    objc_setAssociatedObject(mt, &g_image_heap_owner_key, h, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 +    res_add(mt); g_pool_heap_tex++;
@@ -1748,7 +1748,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..ba46107966fae46d97843991d177a33a
  static int hdr_capable_locked(uint64_t now) {
      if (!g_edr_pushed) return 0;   // no front end yet (headless, before the window): SDR, decided once it pushes
      int raw = g_edr_pot > 1.0f;
-@@ -27327,7 +27998,7 @@ int mtl_hdr_vi(uint16_t *peak) {
+@@ -27327,14 +27998,14 @@ int mtl_hdr_vi(uint16_t *peak) {
  #define HDR_ITM_MAX 10000.0
  static double hdr_itm_lhdr(void) {
      double h = g_hdr_test_peak;
@@ -1757,6 +1757,14 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..ba46107966fae46d97843991d177a33a
      return fmin(HDR_ITM_MAX, fmax(h, 1.0) * MTL_HDR_PAPER_WHITE);
  }
  // The present pass's 16 constants (present.metal Crop): the crop rectangle of tex and its edges clamped to texel centres (r: x, y, w, h), flipped for the lower-left origin; for
+ // ROUTE_ITM the BT.2446 terms of L_HDR (mtld3d hdr_uniforms: L_HDR, p_hdr = 1 + 32 (L_HDR / 10000)^(1/2.4), log2 p_hdr, 1 / (p_hdr - 1)); the paper white
+ static void present_uniforms(float u[PRESENT_UNIFORMS], id<MTLTexture> tex, const NSUInteger r[4], int flipped, int route) {
+     NSUInteger tw = tex.width, th = tex.height, cx = r[0], cy = r[1], cw = r[2], ch = r[3];
+-    memset(u, 0, sizeof(float) * PRESENT_UNIFORMS);
++    memset(u, 0, sizeof(float) * PRESENT_U_FX);   // NXForge: the pass's own constants only; anti-aliasing (PRESENT_U_AA) and pixel art (PRESENT_U_PX) wrote theirs earlier in this buffer for passes the GPU has not run yet
+     u[0] = (float)cx / tw; u[1] = (float)cy / th; u[2] = (float)cw / tw; u[3] = (float)ch / th;
+     u[4] = (cx + 0.5f) / tw; u[5] = (cy + 0.5f) / th; u[6] = (cx + cw - 0.5f) / tw; u[7] = (cy + ch - 0.5f) / th;
+     if (flipped) { u[1] += u[3]; u[3] = -u[3]; }   // lower-left origin: the window image is stored bottom-up
 @@ -27350,7 +28021,8 @@ static void present_uniforms(float u[PRESENT_UNIFORMS], id<MTLTexture> tex, cons
      u[12] = MTL_HDR_PAPER_WHITE;
  }
@@ -2623,7 +2631,7 @@ index aeda1d42d5b6167d1814d049bca5f52a0da237e7..6f1f8224c65f6126771e67a975131e17
          smallD.storageMode=MTLStorageModePrivate;smallD.usage=MTLTextureUsageRenderTarget;
          id<MTLTexture> small=[g_dev newTextureWithDescriptor:smallD];int whole[4]={0},invalidCrop[4]={63,0,2,2};
 diff --git a/dm/gfx/tests/t_present_rescue.m b/dm/gfx/tests/t_present_rescue.m
-index a6fb08d4eb8ae90c2c434e50fac4f01c9b374038..753ee2c11556cd40620fc9dbd9ed5e53e5b44b5c 100644
+index a6fb08d4eb8ae90c2c434e50fac4f01c9b374038..39e1a31d852daade96b5b2cc8f1d9d4a4f06618f 100644
 --- a/dm/gfx/tests/t_present_rescue.m
 +++ b/dm/gfx/tests/t_present_rescue.m
 @@ -26,6 +26,7 @@
@@ -2698,6 +2706,33 @@ index a6fb08d4eb8ae90c2c434e50fac4f01c9b374038..753ee2c11556cd40620fc9dbd9ed5e53
  }
  // Verify agreement between front_mac_keep_vrr and link_sync across screen types (including 240 Hz with and without a fixed 120 Hz mode),
  // DM_SCREEN_MATCH, DM_PRESENT_LINK and frame-rate targets, plus 60 <-> 30 <-> 40 <-> 60 transitions on 120 Hz ProMotion (zero mode switches).
+@@ -305,7 +304,7 @@ static void vrr_agree(void) {
+     for (int link_set = 0; link_set < 4; link_set++)   // DM_PRESENT_LINK unset, 0, 1, 2
+     for (size_t s = 0; s < sizeof screens / sizeof *screens; s++)
+     for (size_t f = 0; f < sizeof fpss / sizeof *fpss; f++) {
+-        reset(); g_present_latency = 0; g_link_drain_on = 1;
++        reset(); g_present_latency = 2; g_link_drain_on = 1;   // NXForge leaves the link in fullscreen unless DM_PRESENT_LATENCY is set (latency()): upstream's VRR pacing runs where the link does
+         g_present_link_env = link_set != 0; g_dm_present_link = link_set ? link_set - 1 : (fpss[f] == 120 ? 2 : 1);   // 120 fps games set mode 2 via high_cap_tick when DM_PRESENT_LINK is unset
+         test_screen_hz = screens[s].hz; test_game_fps = fpss[f]; test_fullscreen = 0; test_variable_refresh = 1; test_match_fps = 0;
+         SilentDisplayLink *link = [SilentDisplayLink new]; g_link = link; g_link_started = 1;
+@@ -333,7 +332,7 @@ static void vrr_agree(void) {
+     CHECK("front end and display link agree across all VRR screen types, rates and switches", cases == 192 && bad == 0);
+ 
+     // 60 -> 30 -> 40 -> 30 (fine) -> 60 transitions on 120 Hz ProMotion (fixed candidate 60 Hz): zero mode switches, steady 120 Hz link
+-    reset(); g_present_latency = 0; g_present_link_env = 0; g_dm_present_link = 1; g_link_drain_on = 1; mtl_set_fstep_fine(0);
++    reset(); g_present_latency = 2;   /* NXForge: as above */ g_present_link_env = 0; g_dm_present_link = 1; g_link_drain_on = 1; mtl_set_fstep_fine(0);
+     test_screen_hz = 120; test_variable_refresh = 1; test_fullscreen = 1; test_match_fps = 0;
+     g_link = [SilentDisplayLink new]; g_link_started = 1;
+     int switches = 0;
+@@ -352,7 +351,7 @@ static void vrr_agree(void) {
+     CHECK("120 Hz ProMotion keeps VRR and 120 Hz link across 60/30/40/fine transitions with zero mode switches", seq_ok && switches == 0);
+ 
+     mtl_set_fstep_fine(0); g_dm_present_link = 1; g_present_link_env = 0; test_game_fps = 60; g_link_drain_on = -1;
+-    test_fullscreen = 0; test_screen_hz = 0; test_variable_refresh = 0; link_sync(); g_link = nil; g_link_started = 0;
++    test_fullscreen = 0; test_screen_hz = 0; test_variable_refresh = 0; link_sync(); g_link = nil; g_link_started = 0; g_present_latency = 0;
+ }
+ static void forty(void) {   // 40 fps automatically selects the 120 Hz link (3 ticks = 25 ms) and asks front_screen_match(120); movie/thermal drops to 30/60 and back return to 120 Hz
+     reset(); test_fullscreen = 0; test_variable_refresh = 0; test_screen_hz = 120; test_game_fps = 40; g_present_link_env = 0; g_link_drain_on = 0;
 diff --git a/dm/gfx/tests/t_sbw.m b/dm/gfx/tests/t_sbw.m
 index f0a5949f1c647cfab7a0e47ea7613d182d31c4c3..f7741f37b6847a392f7a66ca91ad1886df73fd8f 100644
 --- a/dm/gfx/tests/t_sbw.m

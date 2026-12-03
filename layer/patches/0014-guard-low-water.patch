@@ -27,7 +27,7 @@ index c67bccbcdf8c48ab4b42fcbf443da920938c60fe..9fe62273075e50b54019a9fb90c1c2ff
  - This game took the Mac down before the fixes (kernel panic in `IOGPUGroupMemory` at 14.7 GB wired): [raw pool table](../../../docs/reference/memory.md#memory-pools-nothing-gave-an-address-to-stay-out-of-the-raw-pool-table), [textures made only when read](../../../docs/reference/memory.md#shaders-report-which-textures-they-read-through-a-pool), [out-of-memory exit](../../../docs/reference/memory.md#repeated-gpu-out-of-memory-failures-end-the-game).
  - **Base M4 Mac mini, 16 GB.** The full-resolution run recorded a footprint of about 10.5 GB in Kokiri Forest and 12.3–13.5 GB in Hyrule Castle Town. Castle Town logged 7.1–8.3 GB of GPU allocations and 4.5 GB of system swap in use with other apps open. The separate 0.8-tier run with `DM_GUEST_FILE=1` reported a 7.5–9.4 GB footprint. [Full-resolution results](https://github.com/seedds/nxnative/pull/2783) · [Follow-up report](https://github.com/seedds/nxnative/pull/2783#issuecomment-6929249107)
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 00c98fbd72f267581daf5827565be967e5a61aac..fef3e3e48a01f00f6a8ea1115b52da1c17f7e5a1 100644
+index 3bfe62d94d6e36eb96e6b1331d80f7ad1e117a53..d315ed8c1fc9c58a4ad81ff7a9c47067b57a5a0d 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -926,10 +926,16 @@ static void res_check(id r, const char *what, int reg) {

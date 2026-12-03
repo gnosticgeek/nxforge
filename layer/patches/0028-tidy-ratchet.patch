@@ -55,7 +55,7 @@ index 66dd2832846fda89c9bda1f0c19b3878b732ad2f..86f16f3d6c809e3e84d112c4d5a930d3
      *e=(geo_ix_ent){.key=*key,.lo=lo,.hi=hi,.nu=nu,.words=words,.unique=n_unique,.raw_n=raw_n,.bytes=bytes};
      memcpy(e->data,raw,raw_n);memcpy(e->data+raw_n,map,words*4);memcpy(e->data+raw_n+words*4,unique,n_unique*4);
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 472ce24588a1574983c1962efc84690c9a460aac..115085a920c06d8b4a839c9052cd6963f217beba 100644
+index bf5166585cd09481ff3fb7480ec385dc4e4104cf..950ce0005ddf6c706894c79c743aad68e7ee3a59 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -3718,7 +3718,7 @@ static void post(post_op o) {

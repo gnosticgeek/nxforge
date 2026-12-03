@@ -30,7 +30,7 @@ index b390c541c3c1aa8b8a0149103f6f7a6d1405eff5..f65c4739dc6dcbb21fde40a4d66c511c
 +DM_MEMORY_GB	choice	auto=Automatic,8=8 GB,12=12 GB,16=16 GB,18=18 GB,24=24 GB,32=32 GB	auto	gfxapi:nvn	Performance	Memory	How much of the device's memory the game plans for. Lower than the device has: textures are let go sooner, with more room for other apps.
  DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index fef3e3e48a01f00f6a8ea1115b52da1c17f7e5a1..a7f1ea057405736754c4cb3c1ccb7428029bb349 100644
+index d315ed8c1fc9c58a4ad81ff7a9c47067b57a5a0d..ef9a76561c059ed10c84ac328a05278c23c717cd 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -918,6 +918,23 @@ static void res_check(id r, const char *what, int reg) {
