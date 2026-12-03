@@ -24,12 +24,12 @@ Subject: gfx-metal: Metal backend: present filters, AA, aniso floor, watchdog,
  dm/gfx/tests/t_dlss_mfx.m          |   2 +-
  dm/gfx/tests/t_loop_state.m        |   4 +-
  dm/gfx/tests/t_present_crop.m      | 118 ++++
- dm/gfx/tests/t_present_rescue.m    |  37 +-
+ dm/gfx/tests/t_present_rescue.m    |  41 +-
  dm/gfx/tests/t_sbw.m               |  10 +
  dm/gfx/tests/t_tg_spill.m          |   2 +-
  dm/gfx/tests/t_upscaler_mfx.m      |   2 +-
  dm/gfx/tests/t_view_swizzle.m      |   2 +-
- 24 files changed, 1307 insertions(+), 147 deletions(-)
+ 24 files changed, 1309 insertions(+), 149 deletions(-)
 
 diff --git a/dm/gfx/README.md b/dm/gfx/README.md
 index 4ad653b60d029be12a4f96c18d2a7c7a908796b4..96eb6d8998725b1e75a4cdaade83fbc70490fa4f 100644
@@ -2631,7 +2631,7 @@ index aeda1d42d5b6167d1814d049bca5f52a0da237e7..6f1f8224c65f6126771e67a975131e17
          smallD.storageMode=MTLStorageModePrivate;smallD.usage=MTLTextureUsageRenderTarget;
          id<MTLTexture> small=[g_dev newTextureWithDescriptor:smallD];int whole[4]={0},invalidCrop[4]={63,0,2,2};
 diff --git a/dm/gfx/tests/t_present_rescue.m b/dm/gfx/tests/t_present_rescue.m
-index a6fb08d4eb8ae90c2c434e50fac4f01c9b374038..39e1a31d852daade96b5b2cc8f1d9d4a4f06618f 100644
+index a6fb08d4eb8ae90c2c434e50fac4f01c9b374038..7c6430e0a1b53d5b1b20fb12bdacf7c594474cfe 100644
 --- a/dm/gfx/tests/t_present_rescue.m
 +++ b/dm/gfx/tests/t_present_rescue.m
 @@ -26,6 +26,7 @@
@@ -2733,6 +2733,24 @@ index a6fb08d4eb8ae90c2c434e50fac4f01c9b374038..39e1a31d852daade96b5b2cc8f1d9d4a
  }
  static void forty(void) {   // 40 fps automatically selects the 120 Hz link (3 ticks = 25 ms) and asks front_screen_match(120); movie/thermal drops to 30/60 and back return to 120 Hz
      reset(); test_fullscreen = 0; test_variable_refresh = 0; test_screen_hz = 120; test_game_fps = 40; g_present_link_env = 0; g_link_drain_on = 0;
+@@ -385,7 +384,7 @@ static void game_vrr(void) {   // Switch 2 VRR rate (mtl_set_vrr_fps): promotes
+     g_present_link_env = 0; link_sync();
+     CHECK("unset DM_PRESENT_LINK restores 120 Hz link for VRR", g_link_mode == 2 && mtl_link_rate() == 120);
+     // Fullscreen on 120 Hz ProMotion: 60 -> 50 VRR -> 30 -> 60 keeps 120 Hz link and VRR with zero screen mode switches
+-    test_fullscreen = 1;
++    test_fullscreen = 1; g_present_latency = 2;   // NXForge leaves the link in fullscreen unless DM_PRESENT_LATENCY is set (latency()): upstream's VRR pacing runs where the link does
+     int switches = 0, ok = 1;
+     static const struct { int gfps, vrr; } seq[] = { {60, 0}, {60, 52}, {60, 40}, {30, 0}, {60, 48}, {60, 0} };
+     for (size_t i = 0; i < sizeof seq / sizeof *seq; i++) {
+@@ -401,7 +400,7 @@ static void game_vrr(void) {   // Switch 2 VRR rate (mtl_set_vrr_fps): promotes
+     CHECK("fullscreen 120 Hz ProMotion keeps VRR and 120 Hz link across 60/VRR/30 transitions with zero mode switches", ok && switches == 0);
+     test_fullscreen = 0; mtl_set_vrr_fps(0); link_sync();
+     CHECK("clearing VRR in a window returns to 60 Hz link", g_link_mode == 1 && link.preferredFrameRateRange.preferred == 60 && mtl_link_rate() == 60);
+-    test_screen_hz = 0; test_variable_refresh = 0; link_sync(); g_link = nil; g_link_started = 0;
++    test_screen_hz = 0; test_variable_refresh = 0; link_sync(); g_link = nil; g_link_started = 0; g_present_latency = 0;
+ }
+ static void settling(void) {
+     reset(); g_link = nil; g_link_started = 0; g_link_owns_layer = 0; g_dm_present_link = 0; link_sync();
 diff --git a/dm/gfx/tests/t_sbw.m b/dm/gfx/tests/t_sbw.m
 index f0a5949f1c647cfab7a0e47ea7613d182d31c4c3..f7741f37b6847a392f7a66ca91ad1886df73fd8f 100644
 --- a/dm/gfx/tests/t_sbw.m
