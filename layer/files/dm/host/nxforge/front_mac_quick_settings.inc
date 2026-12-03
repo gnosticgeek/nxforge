@@ -10,7 +10,7 @@
 //   Switch tools use) or in Atmosphere's atmosphere/contents/<title ID>/romfs (mod_root). The enabled ones are overlaid on the RomFS at launch in name order, the first one holding a file winning (hle_fs.c DM_ROMFS_OVERLAY, which names them),
 //   so a change applies on the next launch. DM_ROMFS_OVERLAY in the environment replaces them.
 // - Cheats: this build's Atmosphère cheat file (hle_cheats.c), a switch per cheat, the same rows as the Cheats menu; the host keeps the toggles beside the file (<build ID>.enabled).
-// While the sidebar is up the game sees what it sees when its window loses focus: its input is released (input_release) and its focus state is out of focus (dm_focus_set 2), so a game
+// While the sidebar is up the game sees what it sees when its window loses focus: its input is released as under a modal dialog (input_sync with modal set, front_mac_input.h) and its focus state is out of focus (dm_focus_set 2), so a game
 // that pauses for the HOME menu pauses; the keyboard goes to the sidebar's controls. The game itself is not suspended, so the filter shows live
 static NSString *const g_pfx_title[DM_PFX_N] = {@"Off", @"Sharpen", @"Pixel-perfect", @"CRT", @"CRT-Lottes", @"LCD Grid"};
 static NSString *pfx_key(NSString *what) { return [NSString stringWithFormat:@"DMPresentFilter.%@.%s", what, DM_GAME_NAME]; }
@@ -354,7 +354,7 @@ void front_qs_defaults_use(void) {
         dm_qs_opened(g_open_by_pad); dm_qs_refresh();
         [gv addSubview:self.view]; g_menu_open = 1; if (self.fpsLabel) [self fpsCounter];
         inset_to(w < gv.bounds.size.width ? (float)(w / gv.bounds.size.width) : 0);   // a sidebar as wide as the window covers the game instead
-        input_release(); dm_focus_set(2);   // as when the window loses focus: nothing stays held, and a game that pauses for the HOME menu pauses
+        input_sync(g_win.isKeyWindow, g_win.miniaturized, 1); dm_focus_set(2);   // as when the window loses focus: nothing stays held, and a game that pauses for the HOME menu pauses
         qs_volume_apply();
         if (qs_pause_wanted()) qs_pause_when_aside(0);
         LOG("front end: Quick settings open");
@@ -364,7 +364,7 @@ void front_qs_defaults_use(void) {
         if (g_peek) { g_peek = 0; self.view.alphaValue = 1; dm_qs_peeked(0); }
         [self.view removeFromSuperview]; g_menu_open = 0; if (self.fpsLabel) [self fpsCounter]; inset_to(0); g_pad_quiet = 1; g_assign = -1; qs_volume_apply();
         [g_win makeFirstResponder:g_win.contentView];
-        if (g_win.isKeyWindow) { input_resume(); dm_focus_set(1); }   // otherwise the window's becoming key resumes them
+        input_sync(g_win.isKeyWindow, g_win.miniaturized, g_text_box); if (g_win.isKeyWindow) dm_focus_set(1);   // not key: the window's becoming key resumes them
         LOG("front end: Quick settings closed");
     }
 }

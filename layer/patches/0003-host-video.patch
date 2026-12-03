@@ -10,7 +10,7 @@ Subject: host-video: Video decoding fixes (VP9 late free, AV1 movies)
  3 files changed, 101 insertions(+), 7 deletions(-)
 
 diff --git a/dm/host/hle_codec_video.c b/dm/host/hle_codec_video.c
-index 9b57466fd2a029c856c77d9a9cff7ced3aa1b28c..eca68cf85cbd0ca4293718f736b7af4210e3dcad 100644
+index 88413f1a5223eed055b81930a107efd49aa3ff7e..a72c49c359e737271781d669aa63341283898160 100644
 --- a/dm/host/hle_codec_video.c
 +++ b/dm/host/hle_codec_video.c
 @@ -57,6 +57,9 @@ typedef struct {
@@ -105,7 +105,7 @@ index 9b57466fd2a029c856c77d9a9cff7ced3aa1b28c..eca68cf85cbd0ca4293718f736b7af42
      d->epoch++; d->reopen = 1;
      movie_vt_cancel(&d->vt);
      cv_stat_sum(d);
-@@ -503,7 +552,9 @@ static Result cv_dec_submit(uint64_t *out, void *t, const void *data, uint64_t s
+@@ -495,7 +544,9 @@ static Result cv_dec_submit(uint64_t *out, void *t, const void *data, uint64_t s
      dm_host_mutex_lock(&d->mu);
      uint8_t *copy = NULL;
      if (cv_pending(d) >= CV_HOLD || (size && !(copy = malloc((size_t)size)))) {
@@ -116,7 +116,7 @@ index 9b57466fd2a029c856c77d9a9cff7ced3aa1b28c..eca68cf85cbd0ca4293718f736b7af42
          if (d->event) hle_clear_system_event(d->event);
          pthread_mutex_unlock(&d->mu); return CV_BUSY;
      }
-@@ -529,7 +580,7 @@ static void cv_dec_rel(void *t, uint32_t i, cv_sync sync) {
+@@ -521,7 +572,7 @@ static void cv_dec_rel(void *t, uint32_t i, cv_sync sync) {
      (void)sync; cv_dec *d = cv_of(t); if (!d || i >= CV_BUFS || !d->buf[i].reg) { LOG("[RED] nn::codec::Release…DecoderOutputBuffer index %u", i); return; }
      dm_host_mutex_lock(&d->mu);
      d->buf[i].gen++; d->buf[i].filled = 0;
@@ -126,7 +126,7 @@ index 9b57466fd2a029c856c77d9a9cff7ced3aa1b28c..eca68cf85cbd0ca4293718f736b7af42
      if (d->fcount < 8) { d->fifo[(d->fhead + d->fcount) % 8] = i; d->fcount++; } else LOG("[RED] nn::codec: acquirable queue full at release %u", i);
      int before = cv_pending(d);
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 7f6aa7f723b31d144b868425381f82a550d14376..f61b0b36a9835aedbc52fc9f24db14a4be386150 100644
+index 2dafbbfbea60f27c7534cb30e8678b47acb14702..f32f85c1089e792c4d4fd43df76be6ea5c8cdefa 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -12,13 +12,14 @@ QUIET = $(if $(findstring -fsanitize,$(SAN)),,2>/dev/null)
@@ -145,7 +145,7 @@ index 7f6aa7f723b31d144b868425381f82a550d14376..f61b0b36a9835aedbc52fc9f24db14a4
  	$(B)/t_fs $(QUIET)
  	$(B)/t_fs_mutation $(QUIET)
  	TMPDIR="$(abspath $(B))" $(B)/t_fs_commit_list
-@@ -381,6 +382,8 @@ $(B)/t_oe: t_oe.c ../hle_oe.c ../hle.h ../dm.h $(GAME_H) | $(B)
+@@ -435,6 +436,8 @@ $(B)/t_oe: t_oe.c ../hle_oe.c ../hle.h ../dm.h $(GAME_H) | $(B)
  	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_oe.c
  $(B)/t_friends: t_friends.c ../hle_friends.c ../hle.h ../dm.h $(GAME_H) | $(B)
  	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_friends.c
@@ -155,7 +155,7 @@ index 7f6aa7f723b31d144b868425381f82a550d14376..f61b0b36a9835aedbc52fc9f24db14a4
  	$(CLANG) -O1 -Wno-unused-function -DDM_TEST_HOOKS -I.. $(GINC) -o $@ t_condvar.c t_condvar_stub.c ../hle_thread.c
  $(B)/t_condvar_old: t_condvar.c t_condvar_stub.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)
 diff --git a/dm/host/tests/t_codec_video.c b/dm/host/tests/t_codec_video.c
-index 97af107fc60a6b2e2466e9b7e0a34acb31934d81..bf2055621d5c44ab606426ad59d0e8e2b8e17e61 100644
+index af017704fbca663b4bb169723f5072eec5a1a6ee..73011b719b2d7f89da2208393eef87d5f8cfd20c 100644
 --- a/dm/host/tests/t_codec_video.c
 +++ b/dm/host/tests/t_codec_video.c
 @@ -50,7 +50,12 @@ static OSStatus vt_test_create(CFAllocatorRef allocator, CMVideoFormatDescriptio
@@ -172,7 +172,7 @@ index 97af107fc60a6b2e2466e9b7e0a34acb31934d81..bf2055621d5c44ab606426ad59d0e8e2
  __thread _Atomic int dm_host_work;   // hle_thread.c
  void dm_host_helper_qos(qos_class_t q) { (void)q; }   // hle_thread.c: the decoder's thread keeps the default class in the unit test
  static struct { void *ev; int bound, set; pthread_t by; } g_ev[16];   // by: the thread that signalled it last
-@@ -232,6 +237,9 @@ static void vt_worker_lifecycle(bool test_av1) {
+@@ -259,6 +264,9 @@ static void vt_worker_lifecycle(bool test_av1) {
      }
      puts("VideoToolbox workers: callback invalidation, inactive session refusal, resume, Flush, Stop and Finalize");
  }
@@ -182,7 +182,7 @@ index 97af107fc60a6b2e2466e9b7e0a34acb31934d81..bf2055621d5c44ab606426ad59d0e8e2
  int main(void) {
      bool test_av1 = vt_av1_available();
      if (!test_av1) puts("VideoToolbox lifecycle: hardware AV1 unavailable; AV1 lifecycle cases skipped");
-@@ -519,6 +527,38 @@ int main(void) {
+@@ -560,6 +568,38 @@ int main(void) {
          assert(!(k[BLANK_MAX] = dm_native_image_blank(32, 32)));   // full
          for (int i = 0; i < BLANK_MAX; i++) dm_native_image_blank_free(k[i]);
      }

@@ -76,10 +76,10 @@ index 0000000000000000000000000000000000000000..31193ac724f3a93984443dfd15a8c401
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index ae47d6bf7a08d694d87f6061f30eeca0ca0672f3..81a8a0028f02912c53e19de9f62889e4ec924bce 100755
+index 66eb82700d92d16219605203136a5cf2bb74a320..5e33c4c21ceb0293ba795dba53617bd35c383466 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -3748,6 +3748,10 @@ def mac_pso(py, repo, work, lib, g, gpus, env, logs, host=None):
+@@ -4007,6 +4007,10 @@ def mac_pso(py, repo, work, lib, g, gpus, env, logs, host=None):
      if not g.table('pso_pairs.tsv').is_file() and (work / SHADER / 'pso_pairs.tsv').is_file():   # the split's copy, as the app gets it (--pso-pairs)
          cmd += ['--pairs', g.table('shader_pairs.tsv'), '--pairs', work / SHADER / 'pso_pairs.tsv']
      if host: cmd += ['--prewarm-host', host]
@@ -90,7 +90,7 @@ index ae47d6bf7a08d694d87f6061f30eeca0ca0672f3..81a8a0028f02912c53e19de9f62889e4
      if PLAN is not None:   # pso_offline.py --check: how many bases a run would compile (exit 3), nothing written
          lines = []
          rc = run(cmd + ['--check'], logs / 'pso_offline_mac_check.log', env=env, fatal=False, ok=(3,), on_line=lines.append)
-@@ -3806,6 +3810,24 @@ def scratch_folder(work, gid, environ=os.environ):
+@@ -4065,6 +4069,24 @@ def scratch_folder(work, gid, environ=os.environ):
      return d
  
  

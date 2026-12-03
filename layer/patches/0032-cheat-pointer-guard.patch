@@ -30,10 +30,10 @@ index 31f4f2f710ac6043aeb5601c18800068555a3da1..bb5e6baf87c82280ec16c8f7c8be916a
          char where[48], now[48], new_[48]; uint64_t cur = 0;
          addr_name(addr, where, sizeof where);
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
-index 57b7e42742d71899c203d1e055d06ca5f1526cb9..9af49fe9c42ef55c0d7cbc14df82fc748c3eaab3 100644
+index e9ad14d7262f02cd8c9827c3c83c78b6dd9de7c6..ac6a6502f6c453001ec243b0049f1a1a92823718 100644
 --- a/dm/host/tests/t_cheats.c
 +++ b/dm/host/tests/t_cheats.c
-@@ -675,6 +675,32 @@ int main(int argc, char **argv) {
+@@ -677,6 +677,32 @@ int main(int argc, char **argv) {
      rm("1111111111111111.txt"); load_all();
      CHECK(!dm_cheats_found() && !exists(".cheats-running-0100000000000000"), "a reload that finds no file removes the flag: nothing runs now");
  

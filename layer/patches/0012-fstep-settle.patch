@@ -15,10 +15,10 @@ takes that frame as a stall and does not pay its lateness back. DM_NVN_PAUSE_WAR
  4 files changed, 68 insertions(+)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index a27b5cccd23f1457c5c07c66fce371b4600391f0..bbef44d37d0554f9c9067dd74adce485326384df 100644
+index 29be1100d35b7988b53d459cd2abda94851112c7..e8d0f11f1921b8491d1258714f3011a132ba08ec 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -21869,6 +21869,41 @@ static void sub_cut_begin(void) { g_cut_draw0 = g_stat_draw; }
+@@ -26645,6 +26645,41 @@ static void sub_cut_begin(void) { g_cut_draw0 = g_stat_draw; }
  // DM_FSTEP_PROBE_RAMP=1 (default) / 0 / ab: a frame-step probe's grace is renewed while its frames keep getting cheaper (nvn_fstep.h FSTEP_RAMP), the time macOS's GPU clock takes to rise for the shorter deadline
  static int probe_ramp_mode(void) { static int m = -1; if (m < 0) m = sw_mode("DM_FSTEP_PROBE_RAMP", 1); return m; }
  int mtl_probe_ramp_on(void) { return sw_on(probe_ramp_mode()); }
@@ -60,7 +60,7 @@ index a27b5cccd23f1457c5c07c66fce371b4600391f0..bbef44d37d0554f9c9067dd74adce485
  // Whether a segment may end here, the pass aside: pass_split_try ends a pass only when the commit after it will be made
  static int sub_cut_ready(void) {
      int n = cut_draws();
-@@ -23560,6 +23595,7 @@ static int present_now(const tex_t *t, double period, uint64_t frame, uint64_t t
+@@ -28926,6 +28961,7 @@ static int present_now(id<MTLTexture> src, uint64_t serial, double period, uint6
      if (atomic_load(&g_gpu_lost) || atomic_load(&g_present_suspended)) return 0;
      CAMetalLayer *layer = (__bridge CAMetalLayer *)front_metal_layer();
      if (!layer) return 0;
@@ -69,30 +69,30 @@ index a27b5cccd23f1457c5c07c66fce371b4600391f0..bbef44d37d0554f9c9067dd74adce485
      if (!layer.displaySyncEnabled) layer.displaySyncEnabled = YES;   // Windowed mode follows the display's vsync to prevent tearing
  #endif
 diff --git a/docs/agents/symptoms.md b/docs/agents/symptoms.md
-index 9aeeb60ec4be9bef1a6ca6e3f3a4de4c5ba27b2b..3c8c8693a9debaaec91cdb0e47c1e79f48645d67 100644
+index 01972fda94ae99ad933300e128af452b43404db0..19b84a60e2d2423b0e8d8c55897a55c0ec169e06 100644
 --- a/docs/agents/symptoms.md
 +++ b/docs/agents/symptoms.md
-@@ -744,6 +744,7 @@ One line per symptom in the [subsystem references](../reference/): what you see
- - on a Mac, 20 or 30 fps for 10–40 s after a new area loads, then a steady 60 again, with nothing compiling or uploading in between; the log shows `frame step: hold 1 → 2` and `hold 2 → 3 vsyncs … (3 late frames` within a few presents of each other at the load, long-frame lines of exactly 50 ms with `GPU` 22–44 ms and no new pipelines or uploads, and much later `hold 3 → 1 vsyncs … (probe, GPU 6.24× its time at hold 1` followed by `the probe held`. → [Single frames over the fit keep a longer hold](../reference/frame-rate.md#single-frames-over-the-fit-keep-a-longer-hold)
+@@ -805,6 +805,7 @@ One line per symptom in the [subsystem references](../reference/): what you see
  - on a Mac whose GPU clock barely follows the hold, a scene that costs a little under a vsync stays at 30 fps for good once a heavier moment or a load steps it up, though it held 60 before and would hold it again: `frame step: hold 1 → 2` and then no `hold 2 → 1` line, few or no probes, and the `held 1 / 2 / 3 vsyncs` counts all at 2. GPU time is the same at either hold, about 0.86–1.0 vsyncs (14.5–16.7 ms). Ocarina of Time on an M4 Pro at full resolution, GPU p50 15.0 ms: 48.1 fps, holding 2 vsyncs much of the time; its castle town market at a mean of 0.86 vsyncs: 30 fps for the rest of the scene after its load. → [A scene that fits hold 1 kept at 30 fps by the fit's margin](../reference/frame-rate.md#a-scene-that-fits-hold-1-kept-at-30-fps-by-the-fits-margin)
+ - on a Mac whose GPU clock falls at the longer holds, a GPU-bound scene that holds 30 fps drops to 20 and stays there: `frame step: hold 2 → 3 vsyncs … (3 late frames; cost 2.22, GPU 2.02)`, or `hold 1 → 3` after a trial from a lighter moment or as a new area streams in (`hold 1 → 3 vsyncs at present 1013 (3 late frames; cost 2.54, GPU 2.54; hold 1 held at 0.26)`), then no `hold 3 → 2` and no probe for minutes, with long-frame lines of 50 ms and `GPU` 33–34 ms. Ocarina of Time on an M1 Pro (docked, full resolution, Dynamic resolution off, windowed): 20 fps for 160 s, and again from a controller's join, in a place that held 30 before and after. → [A scene that fits 30 fps but not 60 kept at 20 fps](../reference/frame-rate.md#a-scene-that-fits-30-fps-but-not-60-kept-at-20-fps)
  - after a pause (window out of focus, minimized, or backgrounded), a fullscreen switch, or an uncovered window, a frame-step game runs at double speed for a quarter second (`15 vsyncs paid back` per pause) and can briefly drop to 20 or 30 fps (or flip a 30 fps cap to its 60 Hz `fine` link); the log shows `frame step: hold 1 → 3` or `1 → 2` right after `oe focus state → 1` or `front end: window visible`. → [A pause or a window switch steps the hold up or pays back fast](../reference/frame-rate.md#a-pause-or-a-window-switch-steps-the-hold-up-or-pays-back-fast)
 +- after a pause of about 2 s or more, one frame of 130–300 ms, then the game runs as before; the long-frame line shows the time inside the residency set commit with the submit thread off the CPU (`submit 152.9 ms wall / 9.6 CPU …, off CPU 143.3; residency commits 143.4 ms`) and a first GPU time well above the scene's (26–67 ms for 15). Pauses of 1.2–1.9 s show neither. → [The first frame after a pause waits for the GPU](../reference/frame-rate.md#the-first-frame-after-a-pause-waits-for-the-gpu)
  - a game whose profile has a frame step (`FRAME_STEP` in its `patches.py`) runs at double speed when packed from another update; the log has no `frame step in whole vsyncs` line, and the frame counter shows 60. → [A derived profile drops the frame step its build lacks](../reference/frame-rate.md#a-derived-profile-drops-the-frame-step-its-build-lacks)
  - a fixed-step game runs at double speed (or slow motion at 30) after `DM_FPS_TARGET` is set, in `Documents/env.txt` or the launcher, on a build its profile's frame step stubs and limiter rows do not know. → [A present cap applies only with a frame step or an engine limit the host writes](../reference/frame-rate.md#a-present-cap-applies-only-with-a-frame-step-or-an-engine-limit-the-host-writes)
  - a game holds 30 fps with spare CPU and GPU time; it asks for present interval 2 once (`the game sets present interval 1 → 2`) and nothing else limits it. With `present_interval display` it runs at 60, but `fps_target` logs `present cap … not applied` and the player's **Frame rate** (30 or 60) does nothing: frames stay at one a display tick. → [A present interval that is the game's only limit, in display mode](../reference/frame-rate.md#a-present-interval-that-is-the-games-only-limit-in-display-mode)
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b739a7eb95 100644
+index d3f058b8c69cb80594dcbe3bd620f8cd590a545e..1e12994d0162be75f9b15e5697725a127fd116d0 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -4,6 +4,7 @@ DM_ALBUM_DIR	path	Folder where `nn::album::SaveScreenshot` writes local album PN
- DM_ALIAS_SIZE	diagnostic	`=<bytes>` gives the guest an alias region of that size instead of the platform's, which is at least the Switch's 64 GB on the Mac and the profile's `mem_alias` on an iPhone (at least 256 MB, whole host pages; the heap and stacks stay as they are): the profile's value reproduces an iPhone's address space on the Mac, as the NSP script's heap check does; its address region check sets 64 GB (Mac only: an iPhone has no room)
+@@ -5,6 +5,7 @@ DM_ALIAS_SIZE	diagnostic	`=<bytes>` gives the guest an alias region of that size
  DM_ALIAS_WINDOWS	diagnostic	`=<MB>` logs every 30 s how much of each window of that size in the alias region is mapped (windows aligned to their size in absolute addresses)
  DM_ALLOW_OTHER_METAL	switch	`1` lets `own_compilers.py` build the shader libraries with a Metal compiler other than the one in `dmsh_chain.lock` (it stops otherwise, GitHub issue #242); the NSP script sets it for `--allow-other-metal`
+ DM_AMIIBO	path	An amiibo dump (a raw `.bin`) placed on the virtual NFC reader from the start: the game's first tag detection finds it (the Mac window's Amiibo menu and `DM_CTL` scan one while the game runs)
 +DM_ANISO	diagnostic	`0`, `2`, `4`, `8` or `16`: anisotropic filtering of at least that many taps for every filtered, mipmapped sampler the game makes (NVN, GL, Vulkan; the game's own higher value stays; `0` the game's own), taken at the first sampler; a Mac app uses 16 unless the Quick settings sidebar saved another choice for the game, and this wins over both
  DM_AOC_DIR	path	Folder of add-on content: one numbered subfolder per DLC index holding that DLC's RomFS, reported by `aoc` and mounted read-only; the app, the Mac launcher and the NSP script set it when the build has DLC
+ DM_AOC_OVERLAY_<n>	path	`=<dir>[:<dir>…]`: mod folders for add-on content index `<n>`, searched in order before `DM_AOC_DIR/<n>` as `DM_ROMFS_OVERLAY` is before `DM_ROMFS`; with either set, ARH1 indexes and archives (`.arh` / `.ard`) pack matching mod files as members (`hle_fs.c`, Mod folders for add-on content / Archive members of mod folders)
  DM_AOC_OWNED	switch	`0` reports no add-on content even when `DM_AOC_DIR` has some, for runs without the DLC
- DM_APP_DM	path	Set by the iOS app of a game of several programs: the running program's `dm/p<N>` folder, where the settings screen finds its `launcher.json`
-@@ -32,6 +33,8 @@ DM_COPY_ROMFS	switch	`NO` keeps the game files out of the app, in the Xcode buil
+@@ -34,6 +35,8 @@ DM_COPY_ROMFS	switch	`NO` keeps the game files out of the app, in the Xcode buil
  DM_CRASH_PEEK	diagnostic	`="sp+0x248*,x22-0x20"` adds 0x100 bytes at each address to the crash report: `sp` or a register plus or minus an offset, a trailing `*` reading the pointer stored there first
  DM_CTL	diagnostic	`=<file>` (Mac): the host polls the file every 100 ms and runs each appended line: button presses, `shot`, `passdump`, `texdump`, `env KEY=VALUE`, `peek`, `memdump`, `drag` and more
  DM_CTRL_PROMPT_TEXT	switch	The texts of the controller applet's prompt (a game wants more players than have joined; `ctrl_prompt.h`) in the player's language, one per line: the title, the hint, the count, the done and the cancel button, with `{min}`, `{max}` and `{joined}` replaced by the numbers; a front end sets it ([Starting a game](frontends.md#starting-a-game)), an empty or missing line keeps the English text
@@ -101,10 +101,10 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_DBG	diagnostic	When set, prints the guest's `svcOutputDebugString` text to stderr as `[guest]` lines
  DM_DBG_AU_FRAMES	diagnostic	`=<frames>` asks the Mac's Core Audio output for that many frames per callback instead of about 5 ms (1024 reproduces the iOS default that caused crackling)
  DM_DETCLOCK	switch	`=<step ns>`: from the first present on, the guest clock advances a fixed step per present, and the random source uses a fixed seed (replay and test runs). Relative thread sleeps and synchronization timeouts use host time
-@@ -54,11 +57,13 @@ DM_FORCE_STRICT	diagnostic	`=1` makes the loader fail on forced-hook entries no
- DM_FPS	switch	`30` or `60` pins the frame rate the display link and frame pacing aim for; otherwise it follows the game's present interval (60, or 30 when the game asks for 30)
- DM_FPS_HOLD	player	`on` / `off` overrides the profile's `fps_hold`: whether late frames may raise the hold above the frame cap's vsyncs (on by default)
+@@ -61,11 +64,13 @@ DM_FPS_HOLD	player	`on` / `off` overrides the profile's `fps_hold`: whether late
  DM_FPS_TARGET	player	Frame-rate cap: `30` or `60`, `40` for a build whose frame step takes ticks of 1/120 s (`FRAME_STEP_120`: Ocarina of Time; 30 elsewhere, on a screen not at a multiple of 120 Hz, in Low Power Mode, or with `DM_PRESENT_LINK=1`) ([40 fps in ticks of 1/120 s](reference/frame-rate.md#40-fps-in-ticks-of-1120-s)), `120` for a game whose profile has `fps_max 120` (60 otherwise), or `0` for the game's own limit; overrides the profile's `fps_target`
+ DM_FRAMEGEN	player	`1` (launcher: Frame generation, offered with the 30 fps frame rate): synthesizes a halfway frame between each two held presents on the display link, showing 60 pictures a second while the game draws 30; turns present snapshots on with a ring of at least 3; supports compute-writable formats and sRGB swapchains (normalized to raw non-sRGB storage; unsupported formats log `[RED]` once). `0` off (default) ([Frame generation between held presents](reference/frame-rate.md#frame-generation-between-held-presents))
+ DM_FRAMEGEN_SCALE	switch	`0.5` to `1.0` scales the snapshot and generated picture size below the shown size under `DM_FRAMEGEN=1`; unset (`0`) uses the shown size (clamped to the drawable)
 +DM_FRAME_TIMES	diagnostic	`1` / `0` records the Mac game's frame times for this run (or not), whatever Quick settings › Record frame times says: timing rows as `DM_NVN_TSV` writes them, to a new file in the game folder's `Frame times` (else `<DM_ROOT>/frame-times`); a `DM_NVN_TSV` the environment sets wins
  DM_FS	diagnostic	When set, logs file opens, paths not found or not mounted, and a read summary every 64 MiB or 1000 reads
  DM_FSLOG	diagnostic	`=<file>` writes one TSV line per ReadFile: seconds since boot, guest path, offset, length and guest buffer address
@@ -115,7 +115,7 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_FX_DIRECT	switch	With `DM_PRESENT_UPSCALE=metalfx`, `0` keeps the present pass after MetalFX's spatial scaler; by default the scaler writes the drawable itself when the picture fills it unflipped and the drawable takes the scaler's output (iOS)
  DM_FX_INPLACE	switch	With `DM_PRESENT_UPSCALE=metalfx`, `0` keeps the copy into MetalFX's input; by default the scaler reads the presented texture itself when the picture is all of it
  DM_GAME	switch	Selects the game profile (a title ID under `dm/games` or `DM_GAMES_DIR`) for the Python tools and the rewriter; there is no default
-@@ -66,6 +71,7 @@ DM_GAMES_DIR	path	Profile folders outside the repository, separated by `:`, sear
+@@ -73,6 +78,7 @@ DM_GAMES_DIR	path	Profile folders outside the repository, separated by `:`, sear
  DM_GAMES_FIRST	switch	`=1` searches `DM_GAMES_DIR` before `dm/games`, so a provisional or derived profile wins over the game's own (the NSP script's `--provisional`)
  DM_GAME_ENV	switch	`KEY=VALUE` pairs, separated by spaces, that the game's own `getenv` returns, in place of the profile's `game_env` (`hle_os.c`); any other name goes to the SDK's empty environment
  DM_GAME_MENU_TEXT	switch	Localized labels for the iOS in-game gear menu, one per line ([Starting a game](frontends.md#starting-a-game)). An empty or missing line keeps the English label
@@ -123,15 +123,15 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_GFX_FIXTURE_OUT	test	`=<dir>`: graphics tests write their raw result textures and buffers there
  DM_GFX_SCALE	diagnostic	The graphics scale tier `oe::GetCurrentGraphicsScale` answers: `0` (default, both modes), or `1` or `2`, the reduced tiers at which a Switch 2 game renders smaller
  DM_GIP_LOG	diagnostic	`1` logs each packet other than an input report that an Xbox One pad read over USB sends (`pad_gip_mac.h`), its command and length; Mac only
-@@ -122,6 +128,7 @@ DM_KEEP_ALIAS_CUTS	diagnostic	`=1` (Mac): keeps rewriter cuts marked `ALIAS_CUT`
- DM_KEYS	switch	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~f<frames>][*count/interval],…` presses buttons, sticks, touches and `Shake` at those times; `=@<file>` reads the steps from the file
+@@ -133,6 +139,7 @@ DM_KEYS	switch	Scripted input: `<seconds or f<frame>>:<key>[+key][~hold or ~f<fr
  DM_LANG	player	Game language as a language code (default `en-US`; the iOS app sets the one the IPA was packed with)
+ DM_LAN_PEERS	player	Comma, semicolon or space separated IPv4 addresses of other players on this Wi-Fi or Ethernet. The launchers save this as `launcher.DM_LAN_PEERS`. Ignored unless `DM_NETWORK=lan`. Addresses outside the local subnet are ignored
  DM_LAUNCHER	switch	`0` skips the iOS settings screen or the Mac settings window and starts the game at once, with the saved choices (on the Mac also `--no-launcher`)
 +DM_LAUNCHER_RESTART	diagnostic	Set by the Mac launcher (dm/mac/launcher.c): the file Quick settings › Restart game writes before quitting, so the launcher starts the game again
  DM_LAUNCH_PARAM	path	File whose bytes `oe::TryPopLaunchParameter` returns once; `oe::ExecuteProgram` sets it for the program it starts; a relaunch removes it
  DM_LINK_VTICK	switch	`0` keeps the system's display-link rate on 144 or 165 Hz Mac screens; by default the link counts only the refreshes nearest a steady 1/60 s clock
  DM_LOADHASH	diagnostic	`=1` logs an address-independent SHA-256 per module after loading
-@@ -210,6 +217,8 @@ DM_NVN_GEO_MESH_RUN	switch	`0` dispatches every mesh geometry draw on its own; b
+@@ -224,6 +231,8 @@ DM_NVN_GEO_MESH_RUN	switch	`0` dispatches every mesh geometry draw on its own; b
  DM_NVN_GPUPROF	diagnostic	`=<f>`, `<f1>-<f2>` or `every:<n>`: logs the GPU start and duration of every encoder of those frames (`[gpuprof]` lines from Metal 4 counter heap timestamps)
  DM_NVN_GPU_STORAGE	switch	`0` stops what the GPU writes into a texture in storage the CPU can read (a GPU texture, or one uploaded from its storage) from being written into that storage on the GPU (on by default; `gsb_target`, `gsb_store`), to measure it
  DM_NVN_GPU_TS	switch	`segment_submit_gaps`, `segment_gaps` or `submission`: what timestamp reports record instead of the default `segment` (the GPU start / end of the segment holding each report, without the GPU's idle time between the submission's command buffers, nor its wait between submissions for the host's translation of one the game had submitted already): segment times with the wait between submissions (the earlier default), segment times with both idle times, or one time for the whole submission
@@ -140,7 +140,7 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_NVN_HILITE	diagnostic	`=<fragment shader key>,…`: those draws use a solid colour instead (magenta, green, cyan, yellow, blue, white in order), to tell wrong geometry from wrong shading
  DM_NVN_INDLOG	diagnostic	`=<n>`: the first n indirect draws (and those of pass-dumped frames) log their arguments at encode and as the GPU left them once the submission completed, with the first indices
  DM_NVN_IXCLOG	diagnostic	`=<n>` logs the first n indirect draw and dispatch conversions (record to arguments) once the GPU has run them
-@@ -223,21 +232,26 @@ DM_NVN_MEM_PRESSURE	switch	Level at which OS memory pressure events (`DISPATCH_S
+@@ -239,23 +248,28 @@ DM_NVN_MEM_PRESSURE	switch	Level at which OS memory pressure events (`DISPATCH_S
  DM_NVN_METALWA	switch	`0` / `1`: turns KosmicKrisp's KK3 ballot rewrite (`dm_mwa3_fc`, `DMSH_MWA_FC`) off / on at runtime; off by default (`issue #3405`: enabling KK3 on macOS 26.7.3 / M2 Max corrupted Ocarina of Time), `1` opts in for testing or affected titles
  DM_NVN_MFX_DIRECT	switch	`0` copies the game's colour into MetalFX's RGBA16F input (DM_UPSCALER=metalfx) unless it is RGBA16F; by default an input that is the whole rectangle MetalFX reads is taken in its own format (ab with DM_AB)
  DM_NVN_MISSING_KEYS	path	`=<file>`: appends the key of each shader the library lacks to that file, once per key, for the next `--seen-shaders` build. The Mac launcher sets it to `shader_missing.txt` in the Application Support folder, the partial run command to `run/shader_missing.txt`; unset, nothing is written
@@ -154,9 +154,11 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_NVN_POOL_CHUNKS	switch	`0` wraps a memory pool of 256 MB or more whole in one buffer, as before; by default it is wrapped in overlapping 16 MB chunks made as draws reach them, so only the parts in use are wired
  DM_NVN_POOL_FIRST	diagnostic	`1` logs every first read through the pool table of a texture ID whose texture was not made yet (up to 32 a frame): what the read found (the ID's stand-in, or the dummy, which reads 0), the texture, its view and how many frames before it was registered; it also checks at each such read whether the storage the stand-in was made from has been written since. The totals go to the log every 300 frames without it (`pool stand-ins up to frame`)
 +DM_NVN_POOL_HEAP	diagnostic	`1` gives the COMPRESSIBLE render targets of each CPU_NO_ACCESS pool (up to 1 GB) one placement heap, each at its pool offset scaled by 1.25, so targets an engine places over each other share memory as on NVN (`pool_heap_texture`); off by default since nxnative recycles render-target heaps instead (`rh_texture`) and found a pool-mirroring heap corrupts the picture under dynamic resolution
+ DM_NVN_POOL_MARK_SKIP	switch	`0` keeps the bindless texture-pool read-tracking bitmap atomic in every pipeline (`dm_pool_mark_off = false`); by default (`1`) steady-state frames compile out `dm_pool_mark` via `DMSH_POOL_MARK_FC` while keeping startup, streaming bursts, periodic 1-in-30 probes, and pre-`tu_pass` probes marked, restoring Apple Silicon TBDR hidden surface removal and hardware early-Z on pool fragments; `ab` alternates with `DM_AB`
+ DM_NVN_POOL_MARK_SPLIT	switch	by default (`1`) a probe frame draws each plain draw whose `dm_pool_mark` store would move depth onto Apple Silicon's late interpolated-position.z path (`pm_depth_late`) with the unmarked steady pipeline, then issues a non-writing marking draw of the same geometry (`pm_mark_draw`), so probe frames match steady depth and picture; `0` marks in the draw's own pipeline; `ab` alternates with `DM_AB`
  DM_NVN_POOL_STANDIN	switch	`0` leaves the dummy (reads 0) in the pool tables for a texture the walk does not make, as before; by default, once the walk's budget is full, such a texture holds a stand-in until a shader reads its ID: its own smallest levels, or its last level cut down to every n-th block, so the first read draws the texture's colours coarse for one frame instead of black (Ocarina of Time's cliff beside the castle town wall dark for one frame when the game streams a sharper texture into it, issue #1969)
  DM_NVN_PREDICT	switch	`0` turns off the parallel precompile look-ahead: a pipeline miss compiles only the pipeline it needs
- DM_NVN_PREFETCH	switch	`0` turns off loading a program's shader libraries in the background when the game makes it (`nvnProgramSetShaders`); they load at its first draw instead
+ DM_NVN_PREFETCH	switch	`0` turns off loading a program's shader libraries in the background when the game makes it (`nvnProgramSetShaders`), `1` forces it on; defaults on when borrowing file mappings (macOS) and off when shader libraries are copied into memory (iOS default)
 +DM_NVN_PREFETCH_CPS	diagnostic	`=0` leaves a compute program's pipeline to its first dispatch instead of building it in the background when the game makes the program (on by default)
  DM_NVN_PRESENT_FINISH	diagnostic	`=1` makes each present return once the GPU has run the frame, so the game never runs ahead of the GPU
  DM_NVN_PROF	diagnostic	`=1` wraps the implemented NVN functions in a timing wrapper and collects the time each takes during recording
@@ -167,7 +169,7 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_NVN_REUPLOADS	diagnostic	`=1` logs the first 400 re-uploads of textures taken from their storage: shape, size, how much was read from guest memory and how many images were copied from the texture it replaces, the frame and the submission, the pages written since the upload and where the first lies, and the GPU copies into it since then
  DM_NVN_ROP_F16	diagnostic	`=0` or `1` overrides the startup `rop_f16_probe` check for 16-bit float render targets (`nvn_mtl.m`): `1` forces float32-to-half truncation toward zero in shaders (`DMSH_ROUND_F16`), `0` keeps Apple's hardware conversion
  DM_NVN_ROP_ROUND	switch	`0` leaves float colours going into 8-bit, 16-bit and RGB10A2 normalized targets to Apple's conversion (the exact product rounded to nearest); by default a pixel shader rounds them as NVIDIA's colour unit does (the float32 product rounded to nearest even) where blending is off, MIN or MAX, or a logic operation
-@@ -328,14 +342,22 @@ DM_PIXEL_ART	player	`off` (the default where nothing sets it), `sharp`, `smooth`
+@@ -350,15 +364,23 @@ DM_PIXEL_ART	player	`off` (the default where nothing sets it), `sharp`, `smooth`
  DM_PIXEL_GRID	player	`auto` (the default), `off` or `<width>x<height>` (`320x180`; Mac only): the art's own pixel grid for `DM_PIXEL_ART`. `auto` finds it from where the colour changes in the picture (a scale of 2 to 16 picture texels per art pixel, uneven ones included, and a whole-texel offset for art with a border); `off` never takes the art back to its own grid (sharp scaling of the picture only); a size fixes it for a game the finder misses
  DM_PREEMPT	switch	`0` / `1` overrides the profile's `core_preempt`: also check already-runnable higher-priority peers on the caller's core after every thread SVC
  DM_PRELOAD	diagnostic	Set: on the Mac, runs the host's early background loading (`dm_host_preload_start`) as the iOS app does, to exercise that path
@@ -184,21 +186,22 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_PRESENT_INTERVAL	switch	`display` presents one frame per display-link tick whatever interval the game sets; `game` follows the game's present interval (default: the profile's `present_interval`)
  DM_PRESENT_LATCH	switch	`1` / `0`: whether the display-link callback that woke the game's acquire waits for that acquire's present and shows it on the same tick (the late latch, entered through a drain once the game's presents have come early after their wake for 2 s; only on the 60 Hz link); default on on the Mac, off on iOS
  DM_PRESENT_LATENCY	switch	`=1` or `2`: overrides the display link's preferred frame latency for every screen and window mode; larger positive values use 2 (default 2 in variable-refresh fullscreen, 1 otherwise)
- DM_PRESENT_LINK	switch	Present pacing: `0` acquires the drawable itself, `1` (the default) presents on a 60 Hz display link, `2` uses a 120 Hz display link with a frame every other tick. Unset, a 60 fps game in fullscreen on a variable-refresh screen that keeps its variable mode (no fixed-rate mode, or `DM_SCREEN_MATCH=0`) at a multiple of 120 Hz takes the 120 Hz link of `2`; a value set here holds in every window and screen mode
+ DM_PRESENT_LINK	switch	Present pacing: `0` acquires the drawable itself, `1` (the default) presents on a 60 Hz display link, `2` uses a 120 Hz display link with a frame every other tick. Unset, a 60 or 30 fps game in fullscreen on a variable-refresh screen at a multiple of 120 Hz takes the 120 Hz link of `2`, and a screen whose best fixed-rate candidate is below 120 Hz (e.g. 120 Hz ProMotion) keeps its variable mode for it; a value set here holds in every window and screen mode: with `1` such a screen goes to its fixed-rate mode (`DM_SCREEN_MATCH`), with `0` no screen's mode is switched
+ DM_PRESENT_QUEUE	switch	`1` runs presents on a Metal 4 queue of their own (`g_pq4`) so `waitForDrawable:` cannot hold back game work on `g_q4` (reuses `DM_PRESENT_SNAP` snapshots directly via `g_snap_ev`/`g_pres_ev`; copies other presents into a 3-slot ring on `g_q4`); `ab` alternates with `DM_AB`; off (`0`) by default pending built-in latency and lower-bandwidth/iOS A/B validation
 +DM_PRESENT_SCALE	diagnostic	`fit`, `stretch` or `integer`: how big the game picture is drawn in the window or screen: Fit keeps the game's shape with black bars, Stretch fills it, Integer (Pixel-perfect) uses the largest whole-number scale (on the Mac the Quick settings sidebar picks it per game; this wins and is not saved)
 +DM_PRESENT_SCANLINE	diagnostic	`=1..8`: the CRT filters' scanline height (and LCD Grid's cell) in the game's frame rows; unset, about 240 lines
  DM_PRESENT_SCREEN	switch	`0` turns off the acquire's wait for the screen of `DM_PRESENT_DEPTH` (`ab` with `DM_AB`); default on
  DM_PRESENT_SNAP	player	`=<n>`: present snapshots, a ring of n host textures (2 to 4; `1` = 2) the presents are copied to so the game's swapchain texture is free at once; `0` off (default: the profile's `present_snap`)
  DM_PRESENT_UPSCALE	player	`metalfx` scales a picture smaller than its rectangle on the screen through MetalFX's spatial scaler; `off` (the default) scales it bilinearly
-@@ -425,6 +447,7 @@ DM_SCREEN_ASPECT_SITES	diagnostic	`=<mask>` with DM_SCREEN_ASPECT: which of the
- DM_SCREEN_FOV	diagnostic	`off` with DM_SCREEN_ASPECT: the scene keeps the game's vertical angle (narrower sides) instead of 16:9's sides with more above and below
+@@ -451,6 +473,7 @@ DM_SCREEN_FOV	diagnostic	`off` with DM_SCREEN_ASPECT: the scene keeps the game's
  DM_SCREEN_HUD	diagnostic	`=<edge>,<listed>,<full width>,<full height>[,<tallest>]` with DM_SCREEN_ASPECT: the layout rules' distances and sizes in the 1280x720 space (default 280,100,1270,710,1300)
- DM_SCREEN_MATCH	switch	`0` keeps the screen's refresh rate in fullscreen; by default a Mac screen whose rate is not a multiple of the game's frame rate switches to one that is (144 → 120 Hz), and a variable-refresh screen to a fixed-rate mode at a multiple (ProMotion 120 → 60 Hz at 60 and 30 fps)
+ DM_SCREEN_MATCH	switch	`0` keeps the screen's refresh rate in fullscreen; by default a Mac screen whose rate is not a multiple of the game's frame rate switches to one that is (144 → 120 Hz), and a variable-refresh screen switches to a fixed-rate mode at a multiple (e.g. 240 → 120 Hz), except that a variable-refresh screen at a multiple of 120 Hz whose best fixed-rate candidate is below 120 Hz (120 Hz ProMotion) keeps its variable mode at 60 and 30 fps for the 120 Hz link (with `DM_PRESENT_LINK` unset); `1` switches that screen to its fixed-rate mode too (ProMotion 120 → 60 Hz), for a comparison run
+ DM_SDCARD	path	The SD card folder that `nn::fs::MountSdCard` and `MountSdCardForDebug` mount (default `$DM_ROOT/sdmc`, created on first mount and releasable on `Unmount`; the iOS app sets `Documents/sdmc`)
 +DM_SETTINGS_FILE	path	`0` turns off the Mac player's per-game settings file (`NXForge settings.txt` in DM_GAME_FOLDER, else `nxforge-settings.txt` in DM_ROOT), which mirrors the Quick settings sidebar's choices and wins at launch
  DM_SF_TRACE	diagnostic	`=1` logs every request on the game's own HIPC client sessions that the host answers (`hle_sf.c`)
  DM_SHADER_FILES	switch	`1` packs an NVN game's shader library into the unsigned IPA of `build_ipa.sh` as its separate files, `msl/b-<chain>/`, not as the one file `b-<chain>.img`, for install tools that cannot copy a large file (AltServer: 2 GiB) (`pack_ipa.py --shader-files`; off by default; `--shader-files` of the NSP script sets this)
  DM_SHAKE_G	switch	`=<G>`: on iOS, the acceleration beyond gravity above which a flick of the phone shakes the controller's six-axis sensor (default 1.5)
-@@ -459,6 +482,7 @@ DM_TEST_FS_FAIL	diagnostic	`=write:<n>[:<errno>]` makes the nth save write fail
+@@ -485,6 +508,7 @@ DM_TEST_FS_FAIL	diagnostic	`=write:<n>[:<errno>]` makes the nth save write fail
  DM_TEST_FS_FAILAT	diagnostic	`=<point>[:<count>][,…]` makes steps of the save transaction (`mountclone`, `reclone`, `guestname`, `renameback`) fail with ENOSPC
  DM_TEST_GEOMETRY	test	Path of the native `t_geometry` executable; `test_dmsh_geometry.py` runs its native geometry emitter checks only when it is set
  DM_TEST_GEOMETRY_PRIMITIVE_ID	test	Path to the native t_geometry_primitive_id replay executable used by test_dmsh_geometry.py with DMSH_TEST_GPU=1.
@@ -207,10 +210,10 @@ index f71d43de4f600811ca460fa9fbb014baa25a764a..0ddec0887923bda5b4c439fdd1e112b7
  DM_TEST_KEYRACE	diagnostic	`=<n>` creates up to n (at most 512) pthread keys on a thread of its own while the host starts up
  DM_TEST_KILL_AT	diagnostic	`=write:<n>` exits the process (`_exit(9)`) at the nth save write, imitating a kill mid-write
 diff --git a/docs/reference/frame-rate.md b/docs/reference/frame-rate.md
-index f12dc4df57c2c6bfe096d0a97e594d848d320309..fb13eaef77e05c5ba5db9c3659346e05a9fc7b95 100644
+index 794348457cc2163e724fdebbb61afc7af7faa907..28be4c01c90aec2278795ecfb93ea8fd4a23b06e 100644
 --- a/docs/reference/frame-rate.md
 +++ b/docs/reference/frame-rate.md
-@@ -149,6 +149,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
+@@ -206,6 +206,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
  - **Check:** `make -C dm/gfx/tests GAME=0400486024DEC000 t_fstep && dm/gfx/tests/t_fstep` (pause + severe late frames, two-stall fullscreen switch, heavier scene stepping up after `FSTEP_GRACE + 3`, 83 ms non-stalls, 120 fps with `no_payback = 1`, named pause vs unnamed stall payback, named pause on a payback frame, named window-animation frames, 30 fps `fine` entry/exit under pauses, timer-inflation and trial-pause guards, idle-GPU `ilate_run` under `sgrace`, early-return `settle` cleanup) and `t_nvn` (startup event absorption, mid-frame pause between acquire and present dropping 100% of debt, back-to-back window events across acquire/present).
  - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) (Mac M4 Pro, [PR #3174](https://github.com/seedds/nxnative/pull/3174): 15-minute session with 12 pauses and 4 fullscreen switches, and headless `focus 2`/`focus 1` payback checks).
  

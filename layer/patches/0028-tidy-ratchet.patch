@@ -18,10 +18,10 @@ Subject: tidy-ratchet: the clang-tidy ratchet on bee218d9: seven analyzer
  10 files changed, 16 insertions(+), 17 deletions(-)
 
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
-index 89f4d972b821c8adc4eeacf3711666dab85d0d54..14589b9649e98889897275b55cc0f136e44608a0 100644
+index 4ca5a3d046d3ff274c7c3bc2801c9e322479a246..6c25979a822609b9b24a5f709f6864134a2612b8 100644
 --- a/dm/gfx/nvn/hle_nvn.c
 +++ b/dm/gfx/nvn/hle_nvn.c
-@@ -298,7 +298,7 @@ typedef struct { uint8_t *mem, *orig; size_t alen; } reback_t;
+@@ -296,7 +296,7 @@ typedef struct { uint8_t *mem, *orig; size_t alen; } reback_t;
  static reback_t *g_reback; static size_t g_nreback, g_creback; static pthread_mutex_t g_reback_mu = PTHREAD_MUTEX_INITIALIZER;
  static void reback_add(uint8_t *mem, uint8_t *orig, size_t alen) {
      pthread_mutex_lock(&g_reback_mu);
@@ -30,7 +30,7 @@ index 89f4d972b821c8adc4eeacf3711666dab85d0d54..14589b9649e98889897275b55cc0f136
      g_reback[g_nreback++] = (reback_t){mem, orig, alen};
      pthread_mutex_unlock(&g_reback_mu);
  }
-@@ -422,7 +422,7 @@ NVN(nvnSamplerPoolGetSize, int, const NVNsamplerPool *sp) { return ((const dpool
+@@ -453,7 +453,7 @@ NVN(nvnSamplerPoolGetSize, int, const NVNsamplerPool *sp) { return ((const dpool
  // ---------- Textures ----------
  #define TB(b) ((tex_builder_t *)(b))
  NVN(nvnTextureBuilderSetDefaults, void, NVNtextureBuilder *b) {
@@ -40,10 +40,10 @@ index 89f4d972b821c8adc4eeacf3711666dab85d0d54..14589b9649e98889897275b55cc0f136
  }
  NVN(nvnTextureBuilderSetDevice, void, NVNtextureBuilder *b, NVNdevice *d) { TB(b)->dev = d; }
 diff --git a/dm/gfx/nvn/nvn_geometry.inc b/dm/gfx/nvn/nvn_geometry.inc
-index cae08ca5402aa2ab837eb7075c21995e7278f790..99b172b7e68e5c5887531a659151d34029cd4d9e 100644
+index 66dd2832846fda89c9bda1f0c19b3878b732ad2f..86f16f3d6c809e3e84d112c4d5a930d35b483f22 100644
 --- a/dm/gfx/nvn/nvn_geometry.inc
 +++ b/dm/gfx/nvn/nvn_geometry.inc
-@@ -268,7 +268,7 @@ static void geo_ix_put(const geo_ix_key *key,const void *raw,size_t raw_n,uint32
+@@ -270,7 +270,7 @@ static void geo_ix_put(const geo_ix_key *key,const void *raw,size_t raw_n,uint32
      size_t bytes=sizeof(geo_ix_ent)+raw_n+(words+n_unique)*4;
      if(bytes>GEO_IX_BYTES)return;
      geo_ix_ent *old=nvn_hm_get(&g_geo_ix,key);if(old)geo_ix_drop(old);
@@ -53,10 +53,10 @@ index cae08ca5402aa2ab837eb7075c21995e7278f790..99b172b7e68e5c5887531a659151d340
      *e=(geo_ix_ent){.key=*key,.lo=lo,.hi=hi,.nu=nu,.words=words,.unique=n_unique,.raw_n=raw_n,.bytes=bytes};
      memcpy(e->data,raw,raw_n);memcpy(e->data+raw_n,map,words*4);memcpy(e->data+raw_n+words*4,unique,n_unique*4);
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 33a4c1c8d5b2b45af1e70bbf2a1a48e712bffb7d..88946e9074a962032d5f5d923201b2df55420868 100644
+index ac4e1ac8c1768c179d5866263c384a0f0ab13efb..c82889f03c3cc1413df6a57dfbd968f63b4fc26b 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -3115,7 +3115,7 @@ static void post(post_op o) {
+@@ -3718,7 +3718,7 @@ static void post(post_op o) {
          size_t cap = g_postcap ? g_postcap * 2 : 64;
          g_post = realloc_or_die(g_post, cap * sizeof *g_post, "the deferred operations"); g_postcap = cap;
      }
@@ -65,7 +65,7 @@ index 33a4c1c8d5b2b45af1e70bbf2a1a48e712bffb7d..88946e9074a962032d5f5d923201b2df
  }
  // A submission's visibility buffer, taken from the ring at its first pass that counts samples: most submissions count none (a compute piece, a copy, a piece between two waits),
  // and one buffer each at their start kept the ring's 8 in flight as the allocators were. The ring holds one for every submission that can be in flight (VIS_RING), so one is
-@@ -8998,7 +8998,7 @@ static NvShader *shader_load(NSString *pc, int stage, int layer) {
+@@ -10231,7 +10231,7 @@ static NvShader *shader_load_z(NSString *pc, int stage, int layer, int zero, uin
      if (o->rf.has_c1) c1_store(o);
      NSString *ext = g_cb_ext[[pc hasSuffix:@"_b"] ? [pc substringToIndex:pc.length - 2] : pc];   // bytes each uniform slot can read (cb_len), storage slots never written (sb_ro)
      for (NSString *f in [ext componentsSeparatedByString:@" "]) { int r = 0, n = 0;
@@ -74,16 +74,16 @@ index 33a4c1c8d5b2b45af1e70bbf2a1a48e712bffb7d..88946e9074a962032d5f5d923201b2df
          else if (sscanf(f.UTF8String, "s%d", &r) == 1 && r >= 0 && r < 32) o->sb_ro |= 1u << r; }
      return o;
  }
-@@ -9025,7 +9025,7 @@ static int progpf_first(NSString *pc) {
- }
- static NvShader *shader_get(NSString *pc, int stage) {
+@@ -10263,7 +10263,7 @@ static NvShader *shader_get_z(NSString *pc, int stage, int zero) {
+     uint32_t gen = atomic_load(&g_depth_dev_gen);
+     NSString *ck = shcache_key(pc, stage, zero);
      if (!g_shcache) g_shcache = [NSMutableDictionary dictionary];
--    NvShader *o = g_shcache[pc];
-+    NvShader *o = g_shcache[pc];  // NOLINT(clang-analyzer-nullability.NullablePassedToNonnull): NXForge: upstream bee218d9's code, a finding this Mac's LLVM 23.1.4 analyzer makes that upstream's baseline lacks
-     if (o) return o;
-     uint64_t bt = bp_now(); o = shader_load(pc, stage, 0);
-     if (!o) return nil;
-@@ -23467,10 +23467,9 @@ static int up_mfx_encode(NvShader *cs) {
+-    NvShader *o = g_shcache[ck];
++    NvShader *o = g_shcache[ck];  // NOLINT(clang-analyzer-nullability.NullablePassedToNonnull): NXForge: upstream bee218d9's code, a finding this Mac's LLVM 23.1.4 analyzer makes that upstream's baseline lacks
+     if (o) {
+         if (stage == 0 && o->vs_dev_gen != gen) { o->vs_dev_gen = gen; atomic_fetch_add(&g_vs_loaded, 1); }
+         return o;
+@@ -28725,10 +28725,9 @@ static int up_mfx_encode(NvShader *cs) {
      int ti = -1, oi = -1;
      if (!up_mfx_1tex_1img(cs, &ti, &oi)) return 0;
      int tin = bound_tex_id(bound_tex(5, cs->rf.b[ti].reg)), tout = cs->rf.b[oi].reg < 32 ? bound_tex_id(bound_img(5, cs->rf.b[oi].reg)) : -1;
@@ -96,27 +96,27 @@ index 33a4c1c8d5b2b45af1e70bbf2a1a48e712bffb7d..88946e9074a962032d5f5d923201b2df
      // The sampled view can be read-only (channel swizzle) even when the image backing is writable.
      // Use the shader's image binding so its level and slice survive without replacing the backing with a sampled view.
 diff --git a/dm/gfx/tests/t_lazy_clear_order.m b/dm/gfx/tests/t_lazy_clear_order.m
-index c18efff9c16965e0ebd00c04f4e5674c97ed3740..4025816c7993c2ce7ad9e1b41e8331a3759630b7 100644
+index 6ec46d493019169145dbfc95063c8edb00db843a..7ef6615a261b3c8dacd490e0bff8d47cd51edd04 100644
 --- a/dm/gfx/tests/t_lazy_clear_order.m
 +++ b/dm/gfx/tests/t_lazy_clear_order.m
-@@ -13,6 +13,7 @@ static int checks, failed;
- static uint8_t ops[1024]; static size_t nops;
- static void *op(uint32_t code, size_t size) { op_hdr h = {code, (uint32_t)(sizeof h + size)}; memcpy(ops + nops, &h, sizeof h); void *a = ops + nops + sizeof h; memset(a, 0, size); nops += h.size; return a; }
+@@ -52,6 +52,7 @@ static void adjacent_texture_clears(void) {
+     }
+ }
  
 +// NOLINTBEGIN(clang-analyzer-nullability.NullablePassedToNonnull): NXForge (lint_c): the test's Metal objects are checked by CHECK before use; LLVM 23.1.4's analyzer flags upstream's call
  int main(void) { @autoreleasepool {
      mtl_init();
      id<MTLCommandQueue> queue = [g_dev newCommandQueue];
-@@ -77,3 +78,4 @@ int main(void) { @autoreleasepool {
+@@ -169,3 +170,4 @@ int main(void) { @autoreleasepool {
      printf("lazy clear order: %d checks, %d failed\n", checks, failed);
      return failed != 0;
  } }
 +// NOLINTEND(clang-analyzer-nullability.NullablePassedToNonnull)
 diff --git a/dm/gfx/tests/t_present_crop.m b/dm/gfx/tests/t_present_crop.m
-index bebca631426b206718b234f45fb1ad6cd9d0dbaa..2ebe668a150475ef3e2ec2885920ae61c862fa87 100644
+index 6f1f8224c65f6126771e67a975131e17f9b82417..f7e59ee303a5b82f481dd02e7ecb3c0ca61c6e42 100644
 --- a/dm/gfx/tests/t_present_crop.m
 +++ b/dm/gfx/tests/t_present_crop.m
-@@ -36,7 +36,7 @@ static int check_present_resize(id<MTLTexture> src, int w, int h) {
+@@ -37,7 +37,7 @@ static int check_present_resize(id<MTLTexture> src, int w, int h) {
      id<MTLTexture> out=[g_dev newTextureWithDescriptor:d];res_add(out);res_commit();
      id<MTL4CommandAllocator> al=[g_dev newCommandAllocator];id<MTL4CommandBuffer> cb=[g_dev newCommandBuffer];id<MTLSharedEvent> ev=[g_dev newSharedEvent];
      assert(al && ev);
@@ -125,7 +125,7 @@ index bebca631426b206718b234f45fb1ad6cd9d0dbaa..2ebe668a150475ef3e2ec2885920ae61
      [g_q4 commit:&cb count:1];[g_q4 signalEvent:ev value:1];
      EXPECT("resize present completes",1,[ev waitUntilSignaledValue:1 timeoutMS:10000]);res_remove(out);return kind;
  }
-@@ -205,7 +205,7 @@ static void check_external_screenshots(void) {
+@@ -427,7 +427,7 @@ static void check_external_screenshots(void) {
      pass.colorAttachments[0].storeAction = MTLStoreActionStore;
      pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 1, 0, 1);
      [[cb renderCommandEncoderWithDescriptor:pass] endEncoding];
@@ -161,10 +161,10 @@ index 83a268d53202f748c1583208b921c056ea5ec5ac..6cc731dc26096fe0a9e7c91691e10edb
      [be endEncoding]; [rs.cb commit]; [rs.cb waitUntilCompleted];
      assert(rs.cb.status == MTLCommandBufferStatusCompleted);
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index fe42d1b42adf1b52a1408de97af67b114768ef53..9f0a2d2b56bad4b92078915313fc58449d6bb8a7 100644
+index d147fa06268967f3e7910696be8f49a78b08ead6..cb88fdd124c94e2305ef5604fbded47b9b90a75c 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
-@@ -807,7 +807,7 @@ VKB(vkCreateImage, VkResult, VkDevice d, const VkImageCreateInfo *ci, const VkAl
+@@ -919,7 +919,7 @@ VKB(vkCreateImage, VkResult, VkDevice d, const VkImageCreateInfo *ci, const VkAl
  // swap chain, as the console's driver lets it: ignored, or the swap chain would go on using freed memory
  VKB(vkDestroyImage, void, VkDevice d, VkImage im, const VkAllocationCallbacks *a) { (void)d; (void)a; if (im && im->swap) return; if (im) { if (im->shadow) conv_remove(im); im->tex = nil; free(im->shadow); free(im); } }
  VK(vkGetImageMemoryRequirements, void, VkDevice d, VkImage im, VkMemoryRequirements *r) {
@@ -174,10 +174,10 @@ index fe42d1b42adf1b52a1408de97af67b114768ef53..9f0a2d2b56bad4b92078915313fc5844
  VK(vkGetImageMemoryRequirements2, void, VkDevice d, const VkImageMemoryRequirementsInfo2 *i, VkMemoryRequirements2 *r) {
      h_vkGetImageMemoryRequirements(d, i->image, &r->memoryRequirements); dedicated_req(r->pNext);
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 4087c89dda873825e0b873999689c3b9e9a3dee9..80c457eee15f297bc4e1b33d41d4426e834fc09e 100644
+index 430ff9e1bfb8772193cef4f492e954041dd407ca..344420999e08d81e92c5c73d8c30b0430f4c88a9 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
-@@ -246,7 +246,7 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
+@@ -253,7 +253,7 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
            void (*tap)(void *, const int16_t *, uint32_t, int) = atomic_load(&g_tap_fn);
            if (tap) { int want = -1; if (atomic_compare_exchange_strong(&g_tap_id, &want, a->id) || want == a->id) tap(atomic_load(&g_tap_ctx), pcm, n, a->dev_ch); }
            uint32_t vb = atomic_load_explicit(&g_host_vol, memory_order_relaxed);
@@ -187,10 +187,10 @@ index 4087c89dda873825e0b873999689c3b9e9a3dee9..80c457eee15f297bc4e1b33d41d4426e
      }
      return noErr;
 diff --git a/dm/tools/lint_c_baseline.tsv b/dm/tools/lint_c_baseline.tsv
-index 01fc4e188785a41ffd2f5ff3271509f1fb4b2ebe..7236fbbf6407b87f6eb9cc56ac2d7ddf16f22fea 100644
+index 44ebe10ffc656bb7fddd08e166ca7b381aa58f85..8ae2eefda61c34cd2b8ab585ab25505911900aa9 100644
 --- a/dm/tools/lint_c_baseline.tsv
 +++ b/dm/tools/lint_c_baseline.tsv
-@@ -8,14 +8,12 @@ dm/gfx/gl/hle_gl.m	bugprone-suspicious-realloc-usage	2
+@@ -8,21 +8,19 @@ dm/gfx/gl/hle_gl.m	bugprone-suspicious-realloc-usage	2
  dm/gfx/gl/hle_gl.m	misc-redundant-expression	1
  dm/gfx/nvn/hle_nvn.c	bugprone-suspicious-memory-comparison	1
  dm/gfx/nvn/hle_nvn.c	bugprone-suspicious-realloc-usage	5
@@ -205,12 +205,11 @@ index 01fc4e188785a41ffd2f5ff3271509f1fb4b2ebe..7236fbbf6407b87f6eb9cc56ac2d7ddf
  dm/gfx/nvn/nvn_hmap.h	clang-analyzer-unix.cstring.UninitializedRead	2
  dm/gfx/nvn/nvn_mtl.m	bugprone-misplaced-widening-cast	1
  dm/gfx/nvn/nvn_mtl.m	bugprone-signed-char-misuse	1
-@@ -23,7 +21,7 @@ dm/gfx/nvn/nvn_mtl.m	bugprone-suspicious-memory-comparison	8
- dm/gfx/nvn/nvn_mtl.m	clang-analyzer-core.NullDereference	2
- dm/gfx/nvn/nvn_mtl.m	clang-analyzer-core.uninitialized.Assign	2
+ dm/gfx/nvn/nvn_mtl.m	bugprone-suspicious-memory-comparison	5
+ dm/gfx/nvn/nvn_mtl.m	clang-analyzer-core.NullDereference	1
  dm/gfx/nvn/nvn_mtl.m	clang-analyzer-nullability.NullableDereferenced	4
 -dm/gfx/nvn/nvn_mtl.m	clang-analyzer-nullability.NullablePassedToNonnull	14
 +dm/gfx/nvn/nvn_mtl.m	clang-analyzer-nullability.NullablePassedToNonnull	13
  dm/gfx/nvn/nvn_mtl.m	clang-analyzer-unix.cstring.NullArg	2
- dm/gfx/nvn/nvn_mtl.m	clang-analyzer-unix.cstring.UninitializedRead	3
+ dm/gfx/nvn/nvn_mtl.m	clang-analyzer-unix.cstring.UninitializedRead	1
  dm/gfx/nvn/nvn_rec.h	clang-analyzer-nullability.NullablePassedToNonnull	1

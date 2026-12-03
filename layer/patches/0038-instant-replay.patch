@@ -8,10 +8,10 @@ Subject: instant-replay: docs
  1 file changed, 1 insertion(+)
 
 diff --git a/docs/settings.md b/docs/settings.md
-index c4cec84d9a05860b815cd0afa9d984632d61a4bc..8e34addc30ea347b0b8b2d8c677ef7a3d58bb145 100644
+index 6f978d2a7d67700533b1e6b85481741ffe346711..8af67cd333d5fceada22609f27bfb6f7b137d93d 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -328,6 +328,7 @@ A Mac app also has a sidebar while the game runs: **Quick settings** (Esc, ⇧
+@@ -369,6 +369,7 @@ A Mac app also has a sidebar while the game runs: **Quick settings** (Esc, ⇧
  | Volume and mute | – | the slider and speaker at the top | – | `DMQuickSettings.volume.<game>`, `DMQuickSettings.muted.<game>` |
  | Pause the game, quieter sound while the sidebar is open | – | General | – | `DMQuickSettings.pauseOpen.<game>` (unset: on), `DMQuickSettings.duckOpen.<game>` |
  | Library keeps the game (a game NXForge's Play started): the sidebar's Library button pauses the game and hides it, and NXForge's Resume brings it back where it was; off, Library ends the game | – | General | – | `DMQuickSettings.keepLibrary.<game>` (unset: on) |

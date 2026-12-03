@@ -134,9 +134,9 @@ static id<MTLTexture> px_tex(fx_state *fx, int i, MTLPixelFormat pf, NSUInteger 
     t.label = i ? @"pixel art enlarged" : @"pixel art"; res_add(t); res_commit(); fx->px[i] = t;
     return t;
 }
-// The constants (pixel_art.metal PxC), at uvb + PX_C_OFF: after the present pass's crop, filter, anti-aliasing and EDR constants (28 floats)
+// The constants (pixel_art.metal PxC), at uvb + PX_C_OFF: after the present pass's own constants and the anti-aliasing pass's (32 floats)
 typedef struct { int32_t crop[4], nr[4]; float ax[4], ay[4]; } px_consts;
-#define PX_C_OFF (28 * sizeof(float))
+#define PX_C_OFF (PRESENT_U_PX * sizeof(float))   // nvn_mtl.m PRESENT_U_PX
 // The finder's side of the window's present: every PX_EVERY presents, read the count drawn PX_EVERY presents ago and draw this picture's
 static id<MTLTexture> g_px_mask[2]; static int g_px_mask_w[2], g_px_mask_cw[2], g_px_mask_ch[2]; static uint64_t g_px_n;
 static void px_detect(id<MTL4CommandBuffer> cb, id<MTLTexture> tex, const NSUInteger r[4], id<MTLBuffer> uvb) {

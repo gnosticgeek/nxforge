@@ -30,13 +30,12 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  dm/host/dm.h                         |  1 +
  dm/host/front_mac.m                  | 15 ++++++
  dm/host/loader.c                     | 34 ++++++++++++++
- docs/agents/game-patches.md          | 19 ++------
  docs/env_switches.tsv                |  1 +
  docs/settings.md                     |  6 +++
- 9 files changed, 139 insertions(+), 16 deletions(-)
+ 8 files changed, 136 insertions(+)
 
 diff --git a/dm/games/0400486024DEC000/README.md b/dm/games/0400486024DEC000/README.md
-index 0302b9cd2bcd1e10603850925e43821237d42001..8f281822853452b42c250d7d01264bf8ecab792f 100644
+index 6d79bd800bd7f58c9b31bd6df177f6ea3960fa4b..0a9e116ed527b4a1f74eae669fd9c6a2dda6b422 100644
 --- a/dm/games/0400486024DEC000/README.md
 +++ b/dm/games/0400486024DEC000/README.md
 @@ -11,6 +11,7 @@ A Switch 2 game: update 1.1.1 (v131072), SDK 22.2.8 (`Ounce`). Nintendo EPD's en
@@ -47,7 +46,7 @@ index 0302b9cd2bcd1e10603850925e43821237d42001..8f281822853452b42c250d7d01264bf8
  | `draw_barriers game` | `game.tsv` | about 180 full barriers a frame NVN does not ask for: GPU 25 → 18 ms at full resolution. From 7f50222 until the fix in [Draw passes that wait for each other again while images share memory](../../../docs/reference/frame-rate.md#draw-passes-that-wait-for-each-other-again-while-images-share-memory) it had no effect, since the dynamic resolution's family heaps turned it off; with the fix, M1 Max gameplay GPU 22.2 → 20.3 ms; no change on an M2 Air or an M4 Pro |
  | `tex_flush_upload on`, `tex_dirty_upload on` | `game.tsv` | as Tears of the Kingdom: the CPU writes the terrain tiles' height (R32F), blend and hole (RGBA8) maps into textures after creating them. Without the keys those textures stay zero: flat blue holes in the ground around the path with grass floating in them, and grey stone where the console shows dirt |
  | `shader_groups`, `shader_note` | `game.tsv` | shaders grouped as `/Shader/`, `/Effect/`, `/Lib/`, `/UI/` |
-@@ -153,6 +154,14 @@ From the same Kakariko save, walk into Hyrule Field and continue towards Castle
+@@ -157,6 +158,14 @@ From the same Kakariko save, walk into Hyrule Field and continue towards Castle
  
    Dynamic resolution gave a two-vsync cadence at about 30 fps in both comparisons. The first dynamic-resolution pair recorded zero dropped frames. On `7ef83394`, 11 of 12–13 probes to one vsync failed in each run.
  
@@ -63,7 +62,7 @@ index 0302b9cd2bcd1e10603850925e43821237d42001..8f281822853452b42c250d7d01264bf8
  
  - Loading the same v131072 save into Kokiri Forest outside Link's house peaked at 9.777 GiB of macOS physical footprint on `f76fe0c1` and 9.793 GiB on `de348580` (+16 MiB, +0.16%). Both runs on the 48 GB M4 Pro MacBook Pro (macOS 27.2.1) used the warmed system Metal cache, the same route shader image with conservative uniform-buffer defaults, and frames 2000–3100. Pipeline archives, prewarm and shader prefetch were off. Other shader compiles were active on the Mac in both runs. A second fixed-build run peaked at 9.863 GiB. The matched difference is smaller than that run-to-run spread, so the change in peak footprint is inconclusive for this load. [PR #2714](https://github.com/seedds/nxnative/pull/2714)
 diff --git a/dm/games/0400486024DEC000/patches.py b/dm/games/0400486024DEC000/patches.py
-index a5a539f02540ed698963735289e17ab212ea2266..a884db0a2c009a7e98017c6fd57c7a5872e3b5e0 100644
+index 85d70e5bbeaee2b6de822eb592fadf734aa9fa9c..d43b0118a23aa016becb36528b9ca8c3352abf2d 100644
 --- a/dm/games/0400486024DEC000/patches.py
 +++ b/dm/games/0400486024DEC000/patches.py
 @@ -1,5 +1,6 @@
@@ -81,7 +80,7 @@ index a5a539f02540ed698963735289e17ab212ea2266..a884db0a2c009a7e98017c6fd57c7a58
  # The division's place in each build's function: +0xe4 on v131072; +0x108 on v0 (1.0.0, main+0x6b5900, 0x9a8 bytes), whose function loads three more globals into x21, x23 and x24
  # before it and saves x23 to x25 for them. The rest is the same: s1 the base rate, s0 written again on every path before it is read, neither x16 nor x17 used
  def frame_step(ctx): frame_step_at(ctx, 0xe4)
-@@ -462,11 +464,75 @@ def render_scale(ctx):
+@@ -471,11 +473,75 @@ def render_scale(ctx):
      ctx.put(store, [B(store, s)], 'final 3D view scale x the host render scale below 1.0 (1.0 = the game\'s own)')
      ctx.render_scale = 1
  
@@ -157,7 +156,7 @@ index a5a539f02540ed698963735289e17ab212ea2266..a884db0a2c009a7e98017c6fd57c7a58
                  **screen_shape_functions}},
      # v0 (1.0.0): the same frame ratio and dynamic resolution, their data addresses moved (the level function's blocks laid out differently, the same fields and constants, a leaf,
      # called twice from the update; the update stores the load at +0x8 and keeps the level at +0x174). Its view-size update and display setup differ from v131072's, so there is
-@@ -538,6 +604,9 @@ BINDING = [
+@@ -547,6 +613,9 @@ BINDING = [
      {'what': 'screen shape: taller render targets, cameras, Layout2 panes and a 16:9 movie viewport (DM_SCREEN_ASPECT)', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
       'why': "the game's own display setup, camera, pane and movie code; installed together after every function matches. Indexed pane edits verify the authored name, class and dimensions they use",
       'checked': 'v131072 main: one function per fingerprint, free registers read at each site; indexed pane names, classes and dimensions checked against the UIL records. In-place Vert+ projection-object updates (and DM_SCREEN_FOV=off Hor-) executed on ARM64 in test_ocarina_screen_shape.py and verified in Kakariko Village on Mac at 16:9, 16:10 and 4:3 (2026-11-23); 0/3 projection fingerprint matches in TOTK, BOTW and Mario Kart World; physical iPad/iPhone retest pending'},
@@ -168,10 +167,10 @@ index a5a539f02540ed698963735289e17ab212ea2266..a884db0a2c009a7e98017c6fd57c7a58
  
  # A full model heap (DM_HEAP_RETRY, on by default). The game's OptimizeChangeBank thread rebuilds a model's material block (main+0x4366e0) with memory from small
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index d21bfddd640ebece3f8e02406c72d7420e7b13bf..ffaafbd93d87184e08625c60e851d48a940b34bc 100644
+index ff55c31b3449b33cf9b0894deb0a0a555e447b1b..5fcaf82e778561fc86fa9b7cfebb6070414c8ce0 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -41,6 +41,7 @@ DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone
+@@ -51,6 +51,7 @@ DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone
  DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
  DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,1.6=MacBook (16:10)?platform:mac,1.43=iPhone Duo screen (1.43:1),0=16:9 (Switch)	auto|0	fixups:SCREEN_ASPECT	Game	Picture shape	Taller shapes render more pixels and can increase GPU time and heat.
  DM_PRESENT_INTERP	choice	off=Off,on=On,auto=Auto (120 Hz screens)	off	gfxapi:nvn&platform:mac	Performance	120 fps frame interpolation	Shows a 60 fps game at 120 fps with in-between pictures, about 8 ms later. Experimental: fast edges and the HUD can wobble.	level=basic
@@ -180,22 +179,22 @@ index d21bfddd640ebece3f8e02406c72d7420e7b13bf..ffaafbd93d87184e08625c60e851d48a
  DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index c85e8615fd3575f2a2fda8ba755458f3c646b9ee..bf7466dd58ee9ac5b2b925a2de94f2a0419d954a 100644
+index 7fdbf9c5a26e803f3fe06967fa9368e3cb4d6e53..4bdc4d14254aacc0ab7a8c705246b791593f7abc 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -109,6 +109,7 @@ typedef struct {
+@@ -115,6 +115,7 @@ typedef struct {
      uint32_t unity_qs_idx, unity_qs_arr, unity_qs_size, unity_qs_vsync;   // [obj + arr] + (int32)[obj + idx] * size + vsync; 0 = none
      uint64_t fps_state_off;    // frame step state page (patch_nso.py FRAME_STEP: Tears of the Kingdom 1.4.3 and Breath of the Wild 1.9.0 main); 0 = none
      uint32_t step_max;         // the largest step the frame step stubs give the game (the fixups table's STEP_MAX, patch_nso.py ctx.step_max); 0 = FSTEP_MAX
 +    uint32_t screen_wide;      // wide-screen stubs (the fixups table's SCREEN_WIDE, a capability the build's stubs declare, patch_nso.py): DM_SCREEN_WIDE has something to act on; 0 = none
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-     int movie_native_color_keys; // the movie SDK's MediaData uses the native buffer's colour index directly (MOVIE_NATIVE_COLOR_KEYS)
+     int fstep_variable;        // the rewritten main consumes elapsed-time steps at the 60 fps target
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 7b56e7d5446b6fcbf39dcf1c9a5e01f7df88768a..6384859ab2057aae0a60a61f46154c8dd6f13bc6 100644
+index 3c8017eb82ac143e0c78b7f8cf43e1c9fc9aa068..0623cf5f684ba7f01e63de5625a4c23d4cd9a664 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
-@@ -985,6 +985,17 @@ __attribute__((constructor)) static void prefs_from_old_id(void) {
+@@ -1147,6 +1147,17 @@ __attribute__((constructor)) static void prefs_from_old_id(void) {
      }
  }
  
@@ -213,7 +212,7 @@ index 7b56e7d5446b6fcbf39dcf1c9a5e01f7df88768a..6384859ab2057aae0a60a61f46154c8d
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
  // A string of the engine as an NSString that is never nil: cheat names, sections and notes come from the player's files,
-@@ -1850,6 +1861,10 @@ void front_run(void (*guest)(void)) {
+@@ -2156,6 +2167,10 @@ void front_run(void (*guest)(void)) {
          [NSApplication sharedApplication];
          [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
          NSRect r = NSMakeRect(0, 0, 1280, 720);
@@ -225,35 +224,35 @@ index 7b56e7d5446b6fcbf39dcf1c9a5e01f7df88768a..6384859ab2057aae0a60a61f46154c8d
                                                      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                                                        backing:NSBackingStoreBuffered defer:NO];
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 8d17deab6ba1d53c71b5b17ae81703dab5fcc85f..be4f885c2cedf6d00bc57c691402f3f9d490e62e 100644
+index 1a8d1fdae1e9e98b71a238da8936496fd74c39ae..f961a2bd89c54768c03915eeb8a3bfe9362640bd 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -422,6 +422,7 @@ static void read_layout(module_t *m, const char *dir) {
-         else if (!strcmp(key, "MOVIE_NATIVE_COLOR_KEYS")) m->movie_native_color_keys = v == 1;
+@@ -523,6 +523,7 @@ static void read_layout(module_t *m, const char *dir) {
          else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
          else if (!strcmp(key, "FRAME_STEP_120")) m->fstep_t120 = v != 0;
+         else if (!strcmp(key, "FRAME_STEP_VARIABLE")) m->fstep_variable = v == 1;
 +        else if (!strcmp(key, "SCREEN_WIDE")) m->screen_wide = (uint32_t)v;
          else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
          else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
          else if (!strcmp(key, "FPS_TARGET_PTR")) m->fps_target_ptr = v;
-@@ -479,6 +480,8 @@ static void read_layout(module_t *m, const char *dir) {
- uint8_t *dm_fps_state;
- int dm_fps_step_max;   // the largest step the stubs give the game (STEP_MAX in its fixups table; 0 = FSTEP_MAX): the frame step holds frames and pays back within it (hle_nvn.c)
+@@ -589,6 +590,8 @@ int dm_fps_step_max;   // the largest step the stubs give the game (STEP_MAX in
+ int dm_fps_variable;   // elapsed-time steps selected at startup on a build that implements them
+ static int g_fstep_variable;
  static const char *g_fps_mod;   // the module holding the state page (for the log)
 +static int g_screen_wide;   // the build has wide-screen stubs (SCREEN_WIDE in its fixups table)
 +int (*dm_front_screen)(unsigned *w, unsigned *h);   // the main screen's size in pixels, set by a front end that has one to match (front_mac.m); DM_SCREEN_WIDE=auto asks it
  static float g_render_scale_max = 1.0f;   // the render-scale stub's largest scale (RENDER_SCALE in its fixups table; 1 for a stub that only lowers the game's size)
  static int g_fstep_t120;                  // the frame step stub takes ticks of 1/120 s (the FRAME_STEP_120 capability): the page's unit (+0x38) is 120, and 40 fps is taken
  static void install_fps_state(module_t *m) {
-@@ -486,6 +489,7 @@ static void install_fps_state(module_t *m) {
-     dm_fps_state = m->base + m->fps_state_off; g_fps_mod = m->name; dm_fps_step_max = (int)m->step_max;
+@@ -599,6 +602,7 @@ static void install_fps_state(module_t *m) {
      if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
      g_fstep_t120 = m->fstep_t120;
+     g_fstep_variable = m->fstep_variable;
 +    g_screen_wide = m->screen_wide != 0;
  }
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
-@@ -546,6 +550,36 @@ void dm_fps_state_apply(void) {
+@@ -676,6 +680,36 @@ void dm_fps_state_apply(void) {
              LOG("%s: screen shape %.3f: output 1920x%u, layout 1280x%u (DM_SCREEN_ASPECT; only builds with screen-shape stubs follow it)", g_fps_mod, a, oh, lh);
          }
      }
@@ -288,90 +287,25 @@ index 8d17deab6ba1d53c71b5b17ae81703dab5fcc85f..be4f885c2cedf6d00bc57c691402f3f9
 +        setenv("DM_SCREEN_WIDE", ok ? res : "0", 1);
 +    }
      char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
-     LOG("%s: frame step %s%s (%s)", g_fps_mod, !t ? "as the game sets it" : g_fstep_t120 ? "in ticks of 1/120 s decided by the host" : "in whole vsyncs decided by the host", t ? cap : "", e ? "DM_FPS_TARGET" : "game profile fps_target");
+     LOG("%s: frame step %s%s (%s)", g_fps_mod, !t ? "as the game sets it" : dm_fps_variable ? "in measured frame intervals" : g_fstep_t120 ? "in ticks of 1/120 s decided by the host" : "in whole vsyncs decided by the host", t ? cap : "", e ? "DM_FPS_TARGET" : "game profile fps_target");
  }
-diff --git a/docs/agents/game-patches.md b/docs/agents/game-patches.md
-index a52876642ffe89dc9fb1894c3e17bdedbf450b19..b2b289e291fc97f6b36c1017400bf90b1da60b26 100644
---- a/docs/agents/game-patches.md
-+++ b/docs/agents/game-patches.md
-@@ -21,7 +21,7 @@ A patch's binding is what its correctness is anchored to, from the loosest. A pa
- 
- ## Gaps
- 
--Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal. 1 patch has no reviewed goal yet.
-+Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal.
- 
- | Now → goal | Patch | Purpose | Status | Evidence | Games | Where | Why |
- |---|---|---|---|---|---|---|---|
-@@ -47,7 +47,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
- | `build` → `game` | task ring push and pop barriers | race | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | a data race in the game's own task ring |
- | `build` → `game` | UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c) | address space | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | UE3 inlines the allocator's constructor into the GMalloc setup and has its own vtable layout (25 slots, 32-bit sizes), so the Unreal 4/5 discovery does not apply |
- | `build` → `game` | unused 272-byte slot pool: 4,194,304 → 65,536 slots | address space | gap | judgement | 1 | [Mario + Rabbids® Sparks of Hope](../../dm/games/0100317013770000/README.md) | Sparks of Hope's own init (Kingdom Battle has none) |
--| `build` → `sdk` | Mina the Hollower's row (cb82ed52, SDK 21.4.3; NXForge) | address space | blocked: drop it once a Mina build rewritten with the rules alone matches this one | judgement | 1 | [sdk_patches.py](../../dm/tools/sdk_patches.py) | SDK 20.5.22's constructor layout, which the rules now cover; the row came before the rules |
-+| `build` → `sdk` | Mina the Hollower's row (cb82ed52, SDK 21.4.3; NXForge) | address space | blocked: drop it once a Mina build rewritten with the rules alone matches this one | judgement | — | [sdk_patches.py](../../dm/tools/sdk_patches.py) | SDK 20.5.22's constructor layout, which the rules now cover; the row came before the rules |
- | `build` → `engine` | Criterion's 60 fps mode, frame ticks and game step at fixed addresses | frame rate | blocked: one game on that engine here | judgement | 1 | [Need For Speed™ Hot Pursuit Remastered](../../dm/games/010029B0118E8000/README.md) | the studio's engine, which its other games ship |
- | `build` → `engine` | Next Level Games' frame limiter target at a fixed address | frame rate | blocked: one game on that engine here | judgement | 1 | [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md) | the studio's engine, which its other games ship |
- | `build` → `engine` | RE Engine's frame limit at a fixed pointer | frame rate | blocked: Rise has not been verified with the engine matcher that finds Apollo Justice | judgement | 1 | [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md) | engine code other RE Engine games ship |
-@@ -62,7 +62,6 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
- | `build` → `game` | 60 fps frame step (112 sites) | frame rate | kept: 1.0.1 (2019) is the last update; a function match would serve no other build of this game | checked: nso_fnmap of its 112 sites into those four mains (2026-11-09) | 1 | [ASTRAL CHAIN](../../dm/games/01007300020FA000/README.md) | the game's own clock and timers (a community 60 fps mod on the host's frame step). PlatinumGames' other games do not share them: none of its 15 functions has an exact match in Bayonetta, Bayonetta 2, Bayonetta 3 or NieR:Automata |
- | `build` → `game` | 60 fps frame step and render scale (ksys::VFR) | frame rate | kept: 44 sites in 34 functions to fingerprint for an update that may not come (1.9.0, the Switch 2 Edition release); convert when a new build appears | checked: nso_fnmap of its 44 sites into those 13 mains (2026-11-09) | 1 | [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) | the game's own frame code; the frame-step state page is general. No engine sibling shares it: none of its 34 functions has an exact match in Tears of the Kingdom, SMO, MK8D, ACNH, Splatoon 2 / 3, Kirby, Mario Party, Ocarina, Smash, Metroid Dread or Origami King (only the widescreen stubs' sead::PerspectiveProjection functions recur) |
- | `build` → `game` | Hagi coroutine stack region 1 GB → 64 MB | memory | kept: 1.1.4 is the last update; a match over Hagi would serve no other build of this game | checked: the final build 1.1.4 (the only one the profile packs), 2026-11-04 | 1 | [Super Mario 3D All-Stars: Super Mario Sunshine](../../dm/games/010049900F546002/README.md) | a size inside Hagi's own code: nothing the host sees tells a 1 GB reservation it can shrink from one it cannot |
--| `build` → unreviewed | malloc StandardAllocator 16 GB → 2 GB and two engine heaps' first segments 4 GB → 1 GB | address space | unreviewed | judgement | 1 | [Mina the Hollower](../../dm/games/0100DCD01F306000/README.md) | the game's own sizes at fixed offsets, from before the host's StandardAllocator cap (docs/reference/memory.md), which may make the malloc cut unnecessary as it did Pokémon Scarlet's |
- 
- ## Summary
- 
-@@ -85,7 +84,6 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
- | [Mario + Rabbids® Sparks of Hope](#mario--rabbids-sparks-of-hope) | 1 | 0 | 0 | 0 | 0 | `build` → `game` |
- | [Mario Kart World](#mario-kart-world) | 0 | 0 | 1 | 0 | 0 | `game` |
- | [METAL GEAR SOLID: Peace Walker - Master Collection Version (Game)](#metal-gear-solid-peace-walker---master-collection-version-game) | 0 | 0 | 3 | 0 | 0 | `game` |
--| [Mina the Hollower](#mina-the-hollower) | 3 | 0 | 0 | 0 | 0 | `build` → unreviewed |
- | [Monster Hunter Rise](#monster-hunter-rise) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
- | [NARUTO SHIPPUDEN™: Ultimate Ninja® STORM 3 Full Burst](#naruto-shippuden-ultimate-ninja-storm-3-full-burst) | 0 | 0 | 0 | 1 | 0 | `game` |
- | [NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS](#naruto-x-boruto-ultimate-ninja-storm-connections) | 0 | 0 | 6 | 0 | 0 | `game` |
-@@ -424,17 +422,6 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
- 
- - **function-matched stub** (`main` of builds without STUBS): render-thread synchronization: a function of 0x1a4 bytes, `+0x18`, `+0x190` in it
- 
--### Mina the Hollower
--
--[Mina the Hollower](../../dm/games/0100DCD01F306000/README.md), `0100DCD01F306000`, [patches.py](../../dm/games/0100DCD01F306000/patches.py).
--
--- **`build` → unreviewed**, address space, unreviewed, judgement: malloc StandardAllocator 16 GB → 2 GB and two engine heaps' first segments 4 GB → 1 GB. The game's own sizes at fixed offsets, from before the host's StandardAllocator cap (docs/reference/memory.md), which may make the malloc cut unnecessary as it did Pokémon Scarlet's
--
--- **1.0.5 `main`** `2bc48452…` ([patches.py:12](../../dm/games/0100DCD01F306000/patches.py#L12))
--  - cut `+0x103d9c`: nninitStartup: malloc StandardAllocator address space mov x1,#0x400000000 → mov x1,#0x80000000 (16 GB → 2 GB)
--  - cut `+0x6d8ac`: nnMain: first engine heap, first segment mov x1,#0x100000000 → mov x1,#0x40000000 (4 GB → 1 GB)
--  - cut `+0x6dc0c`: nnMain: second engine heap, first segment mov x1,#0x100000000 → mov x1,#0x40000000 (4 GB → 1 GB)
--
- ### Monster Hunter Rise
- 
- [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md), `0100B04011742000`.
-@@ -796,7 +783,7 @@ Cuts of Nintendo SDK `sdk` builds ([sdk_patches.py](../../dm/tools/sdk_patches.p
- - **`build` → `sdk`**, address space, blocked: drop it once a Mina build rewritten with the rules alone matches this one, judgement: Mina the Hollower's row (cb82ed52, SDK 21.4.3; NXForge). SDK 20.5.22's constructor layout, which the rules now cover; the row came before the rules
- - **`sdk`**, address space, at goal, checked: both function pairs reproduced all three exact cuts on the two original SDK builds, with six more equivalent implementations found in 48 distinct SDK builds: Older VammManager: 64 MB node area and 32 MB large-region alignment. The two older SDK implementations need smaller reservations and alignment to fit the iPhone alias region after the Snowdrop metadata reservation
- 
--- **sdk** `cb82ed52…` ([sdk_patches.py:17](../../dm/tools/sdk_patches.py#L17)): Mina the Hollower 1.0.5
-+- **sdk** `cb82ed52…` ([sdk_patches.py:17](../../dm/tools/sdk_patches.py#L17)): no profile registers this build: see the comment above it
-   - cut `+0x14fbf0`: AddressRegionManager constructor: node area limit mov w8,#0x3fe00000 → mov w8,#0x3e00000
-   - cut `+0x14fc5c`: AddressRegionManager constructor: length of the node area registered as an occupied region mov w9,#0x3fe00000 → mov w9,#0x3e00000
- 
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index c6783355e740152e1d3684491d3b5e07674175e0..c4d4e040b0e1a685f52ff9c5d155c6f9b437869f 100644
+index 5a343e2954ca638cca773fd600290b9fc942fb21..25fc70dc09faffaedf3ab095f8a4a58b119d8d8c 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -451,6 +451,7 @@ DM_SCREEN_ASPECT_SITES	diagnostic	`=<mask>` with DM_SCREEN_ASPECT: which of the
+@@ -476,6 +476,7 @@ DM_SCREEN_ASPECT_SITES	diagnostic	`=<mask>` with DM_SCREEN_ASPECT: which of the
  DM_SCREEN_FOV	diagnostic	`off` with DM_SCREEN_ASPECT: the scene keeps the game's vertical angle (narrower sides) instead of 16:9's sides with more above and below
  DM_SCREEN_HUD	diagnostic	`=<edge>,<listed>,<full width>,<full height>[,<tallest>]` with DM_SCREEN_ASPECT: the layout rules' distances and sizes in the 1280x720 space (default 280,100,1270,710,1300)
- DM_SCREEN_MATCH	switch	`0` keeps the screen's refresh rate in fullscreen; by default a Mac screen whose rate is not a multiple of the game's frame rate switches to one that is (144 → 120 Hz), and a variable-refresh screen to a fixed-rate mode at a multiple (ProMotion 120 → 60 Hz at 60 and 30 fps)
+ DM_SCREEN_MATCH	switch	`0` keeps the screen's refresh rate in fullscreen; by default a Mac screen whose rate is not a multiple of the game's frame rate switches to one that is (144 → 120 Hz), and a variable-refresh screen switches to a fixed-rate mode at a multiple (e.g. 240 → 120 Hz), except that a variable-refresh screen at a multiple of 120 Hz whose best fixed-rate candidate is below 120 Hz (120 Hz ProMotion) keeps its variable mode at 60 and 30 fps for the 120 Hz link (with `DM_PRESENT_LINK` unset); `1` switches that screen to its fixed-rate mode too (ProMotion 120 → 60 Hz), for a comparison run
 +DM_SCREEN_WIDE	player	`=<width>x<height>` of a screen wider than 16:9 (up to 32:9, e.g. `3440x1440`) renders a game whose build has wide-screen stubs (the SCREEN_WIDE capability: Ocarina of Time) in that shape: the output keeps the game's own height and takes the width of the ratio (2560x1440 → 3440x1440, the 3D views 1920x1080 → 2580x1080), the scene keeps its vertical angle and shows more at the sides, the HUD stays at the screen's edges; `auto` (Mac, with a window) the main screen's size when it is wider than 16:9, else 16:9, and the default for a build with the stubs; `0`, handheld mode (`DM_OPMODE=0`) or a build without the stubs is 16:9; the loader leaves the variable holding what it decided (`<width>x<height>` or `0`); launcher setting
+ DM_SDCARD	path	The SD card folder that `nn::fs::MountSdCard` and `MountSdCardForDebug` mount (default `$DM_ROOT/sdmc`, created on first mount and releasable on `Unmount`; the iOS app sets `Documents/sdmc`)
  DM_SETTINGS_FILE	path	`0` turns off the Mac player's per-game settings file (`NXForge settings.txt` in DM_GAME_FOLDER, else `nxforge-settings.txt` in DM_ROOT), which mirrors the Quick settings sidebar's choices and wins at launch
  DM_SF_TRACE	diagnostic	`=1` logs every request on the game's own HIPC client sessions that the host answers (`hle_sf.c`)
- DM_SHADER_FILES	switch	`1` packs an NVN game's shader library into the unsigned IPA of `build_ipa.sh` as its separate files, `msl/b-<chain>/`, not as the one file `b-<chain>.img`, for install tools that cannot copy a large file (AltServer: 2 GiB) (`pack_ipa.py --shader-files`; off by default; `--shader-files` of the NSP script sets this)
 diff --git a/docs/settings.md b/docs/settings.md
-index 6a1e82d78370494825144ecc06881650a1d6e270..f27398e3f0d06443650c29ac147fcea6dff79874 100644
+index fa8726adf5e0f1a20eeafbc15d051be7fd46a360..c2fb080115ad1535c48a839614c372ad10a38e7b 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -100,6 +100,10 @@ Games whose profile supports it (Breath of the Wild, Animal Crossing: New Horizo
+@@ -127,6 +127,10 @@ Games whose profile supports it (Breath of the Wild, Animal Crossing: New Horizo
  
  iPhone and iPad. **Automatic**, the default, turns with the device as before: landscape either way on an iPhone, any way on an iPad. **Landscape** stays in landscape, either way up. **Portrait** stays upright, with the picture above the touch controls (or centred when a controller is connected). The screen turns as soon as you pick it, on the settings screen or in the in-game menu.
  
@@ -382,8 +316,8 @@ index 6a1e82d78370494825144ecc06881650a1d6e270..f27398e3f0d06443650c29ac147fcea6
  ### Frame-rate counter
  
  Shows the frames per second at the top left.
-@@ -337,6 +341,8 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
- | Picture | `DM_PICTURE_FIT` | `fit` 16:9 with black bars, `fill` covers the screen (or Mac window), cropped |
+@@ -382,6 +386,8 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
+ | Picture position | `DM_VIEWPORT_X`, `DM_VIEWPORT_Y` | `-1.00` to `1.00` of the travel from center to the edge on each axis, default `0` |
  | Picture shape | `DM_SCREEN_ASPECT` | On builds with screen-shape stubs, `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.6` MacBook (16:10, Mac only); `1.43` the iPhone Duo's shape, `0` 16:9 |
  | Rotation (iPhone and iPad) | `DM_ROTATION` | `auto` as the device turns, `landscape`, `portrait` |
 +| Picture shape | `DM_SCREEN_ASPECT` | `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.43` the iPhone Duo's shape, `0` 16:9 |

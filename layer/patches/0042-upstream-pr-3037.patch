@@ -23,46 +23,20 @@ Co-authored-by: Piino Studio <6049515+PiinoStudio@users.noreply.github.com>
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_016qteK5CgJi2GrwbMox94av
 ---
- dm/games/0400486024DEC000/README.md         | 14 +++++++++
  dm/games/settings.tsv                       |  4 +--
  dm/host/dm.h                                |  1 +
  dm/host/loader.c                            | 20 +++++++++++-
  dm/tools/tests/test_launcher_settings.py    | 12 +++++++-
  dm/tools/tests/test_ocarina_screen_shape.py | 34 ++++++++++++++++-----
  docs/env_switches.tsv                       |  2 +-
- 7 files changed, 74 insertions(+), 13 deletions(-)
+ 6 files changed, 60 insertions(+), 13 deletions(-)
 
-diff --git a/dm/games/0400486024DEC000/README.md b/dm/games/0400486024DEC000/README.md
-index 9cd2f4e7c97c20d7ce67ce92010abead9043c4e6..213141f5ccc3217c65b1f95c10f18011d21bb91a 100644
---- a/dm/games/0400486024DEC000/README.md
-+++ b/dm/games/0400486024DEC000/README.md
-@@ -36,6 +36,20 @@ Verified on the Mac (v131072, Kokiri/Goron City gameplay): `16:9` (`0`, `2560x14
- 
- The revised hooks matched all 26 indexed pane rules against the v131072 layout archive. A headless run on an M4 Pro (macOS 27.2.1, Xcode 27.2, cached chain `df1800562702`) presented `2560x1920` at 4:3. The captured title movie was `2560x1440` with 240 black rows above and below. The Items pause menu showed the top bar and guide row at the edges with a round Bomb preview. Physical iPad verification of the revised title movie is pending.
- 
-+### Screen shape (`DM_SCREEN_ASPECT`, current)
-+
-+On v131072, `DM_SCREEN_ASPECT` (1.3 to 1.77, e.g. `1.6` for 16:10 or `1.333` for 4:3) runs nineteen hooks installed together under `MATCH_FRAME_STEP`. Every required function must match, including the pane array allocator and constructor, before the rewriter writes the `SCREEN_ASPECT` capability that exposes *Picture shape*. The dynamic-resolution match is independent. At state `+0x48` of zero the hooks leave the original values in place. The aspect hooks cover eleven height sites across `graphics init`, `scene app init`, `base scene defaults`, `display mgr defaults`, `base res read`, and `display target a/b/c`, `perspective proj` (`sead::PerspectiveProjection::doUpdateMatrixImpl_` at `0x3485cc0`), devirtualized inlined projection updates `camera update` (`main+0x33b82c`) and `device proj` (`main+0x23b9a8`), the `Layout2` ortho builders `layout ortho` (`main+0x1520c80`) and `layout view ortho` (`main+0x773b90`), `layout calc matrix` (`main+0x14e9980`), and `pane global matrix` (`main+0x152caa0`, the edge hook below), and the movie viewport. The `Layout2` ortho stubs guard on `oh != 0`, `width >= 1000.0`, and `|width*9 - height*16| < 4.0`, scaling height by `state +0x5c` (`(16/9) / ratio`) so capture textures keep their native sizes and 2D HUD elements keep a 1:1 pixel ratio inside the centred 16:9 band while 3D rendering expands Vert+ (preserving 16:9 horizontal framing with extra vertical view); `layout calc matrix` scales full-screen PicturePanes (`width >= 1000`, `height >= 700`, `|width*9 - height*16| < 200`) so scene faders and wipes cover the expanded canvas without un-faded bands at top and bottom.
-+
-+The HUD and the menu bars at the screen's edges ([`shape_anchor.c`](shape_anchor.c), `_shape_anchor` in `patches.py`): the ortho stubs leave every layout in the centred 16:9 band, so `pane global matrix` calls `shape_calc` at `main+0x152ce50`, after a pane's global matrix is computed and before it is stored, for panes with a parent and root panes alike. In the HUD layouts (hearts, buttons, minimap, action guides, timers, location names) the first pane of a chain whose translation is past the 16:9 edge region (`|y| >= 650` of 2160) moves out by the extra half-height; in the menu frames `MenuOverlay_00` (top bar node 5, guide row 31) and `SystemOverlay_00` (title bar 2 and 4, bottom bar 3 and 7) those nodes move with their children. Indexed edits check the pane array bounds, the authored name, authored and live class, and any authored dimensions the edit uses. `MapMenu_00` holds both the minimap and the Minus map page: the page's subtrees (nodes 16, 81, 90, 95) count as menu, and the two layers the game places at the minimap, at (1490, -644), just inside the edge region (node 64, and node 82, the icon layer under node 81 that carries the player arrow and the exits), move down with the minimap when they sit there (x > 1000); on the map page the game puts node 82 at the centre and it stays. A child's matrix is computed from its parent's stored one, so each widget moves whole, with its labels, counts and icons; lists, centred dialogs and the map page stay in the band. The chain's state rides in the translation's z as a mark (`-3/1024` menu, `-4/1024` HUD, `-5/1024` moved), which the UI projection leaves invisible. At 16:9 the trampoline bypasses the helper and its stack traffic.
-+
-+Menu backgrounds that end at the 16:9 band (`pane_edit` in `shape_anchor.c`): no game art is stretched, scaled or cut. Art keeps its 16:9 size or moves; only plain shading is made larger. `PlusMenu_00`: the pause pages' side gradients (2, 3, 5, 6) reach the real top and bottom, each page's bottom gradient (11 Collection, 12 Equipment, 13 Items, the page art's own shade, even sideways) moves to the real bottom at its own height and widens to the screen's width about its page's centre (the pages are 4280 apart, so two never overlap while they slide), and the shade under the top bar (20) moves up with the bar. `SystemLoadList_00`: the list's clipping window (5) grows by the extra height at its bottom, so the list starts where it does at 16:9 and shows more rows; its rows, which the game lays from the window's top edge, are put back (marks `-6/1024` window, `-7/1024` row). `MapMenu_00`: the map page's dark backdrops (11, 17, 95) fill the screen's height, the parchment keeps its 16:9 size, and the world map's soft side shades (93, 94) reach the edges. `ChallengeMenu_01` (Threads of Time): the tapestry mask stays at its authored size. Its picture wrapper is 0x60 bytes (`main+0x1529f4c`), and the reviewed asset has no texture-transform block in its picture definition. The PR’s earlier write at wrapper `+0x100` fell outside the object. Key Items and the Minus map's parchment keep their 16:9 size.
-+
-+The movies (`movie draw`, `main+0x3b5c710`: the title screen's background and the opening): the draw's viewport is the whole frame buffer, so the 16:9 movie filled a taller frame, 1.33x taller at 4:3 (the title's moon an oval). At `+0x64`, after the viewport is built and before `main+0x2846e0` applies it (viewport and scissor), a rect taller than 16:9 becomes 16:9 about its centre, with black above and below; the art keeps its shape as the menu backgrounds do. The title's moon, height / width (3 frames each): 4:3 1.27 to 1.33 before, 0.98 to 1.01 after; 16:10 1.09 to 1.12 before, 0.99 to 1.01 after; 3:2 0.99 to 1.01 after; 16:9 0.99 to 1.01.
-+
-+Verified on the Mac (v131072, Kokiri/Goron City gameplay): `16:9` (`0`, `2560x1440`), `16:10` (`1.6`, `2560x1600`), and `4:3` (`1.333`, `2560x1920`) all keep `heart1` at `68x33` (`h/w = 0.485`, shifted vertically by half the extra height) with unstretched HUD widgets and Vert+ 3D framing.
-+
-+The revised hooks matched all 26 indexed pane rules against the v131072 layout archive. A headless run on an M4 Pro (macOS 27.2.1, Xcode 27.2, cached chain `df1800562702`) presented `2560x1920` at 4:3. The captured title movie was `2560x1440` with 240 black rows above and below. The Items pause menu showed the top bar and guide row at the edges with a round Bomb preview. Physical iPad verification of the revised title movie is pending.
-+
- ## Files
- 
- One [NUP container](../../../docs/development.md#the-packing-script-in-detail) of 25.6 GB: `scripts/pack_nup.py` unpacks it to `extract/v131072/`. The RomFS keeps most files as zstd with dictionaries from `Pack/ZsDic.pack.zs`. The movies are AV1.
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index be62eabe5d7f2b150daaa3638c42c36875a0beeb..994be426e80510d063a0c243a2595ee02add44b3 100644
+index 94d5903cb785d45a18153b886953ca914ea4ab93..abfc63e1df308eeb75da8778f8795ceeb8b08611 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -44,9 +44,9 @@ DM_MOUSE_CAMERA_SPEED	range	0.25:4:0.25	1.0	platform:mac	Controls	Mouse camera s
- DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it (on iPhone and iPad, after each start). The system asks once for Bluetooth access.
+@@ -54,9 +54,9 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
+ DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
  DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
  DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
 -DM_SCREEN_ASPECT	choice	0=16:9 (Switch),1.6=16:10?platform:mac,1.6=MacBook (16:10)?platform:mac,1.43=iPhone Duo screen (1.43:1)?platform:ios,auto=Auto (match the screen)?platform:mac,auto=Match screen?platform:ios	auto	fixups:SCREEN_ASPECT	Game	Picture shape	Taller shapes render more pixels and can increase GPU time and heat.
@@ -74,47 +48,47 @@ index be62eabe5d7f2b150daaa3638c42c36875a0beeb..994be426e80510d063a0c243a2595ee0
  DM_MODEL_LOD	choice	0=Full,2=Lower,4=Lowest	0	fixups:MODEL_LOD	Game	Model detail	Lower picks the game's simpler models nearer the camera, for a slower GPU (about 1 to 3 ms a frame in Ocarina of Time's busiest scenes).
  DM_SHADOW_CASCADES	choice	0=Full,2=2 cascades,1=1 cascade	0	fixups:SHADOW_CASCADES	Game	Shadow range	Fewer cascades end the sun's shadows nearer the camera and make near shadows softer. Takes effect at the next game start.
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index bf7466dd58ee9ac5b2b925a2de94f2a0419d954a..675409ddfdc0256808de5ef88ee56b9040558414 100644
+index 4bdc4d14254aacc0ab7a8c705246b791593f7abc..0d28e896c0a4f9bf914eb06c1429db52194e785e 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -110,6 +110,7 @@ typedef struct {
+@@ -116,6 +116,7 @@ typedef struct {
      uint64_t fps_state_off;    // frame step state page (patch_nso.py FRAME_STEP: Tears of the Kingdom 1.4.3 and Breath of the Wild 1.9.0 main); 0 = none
      uint32_t step_max;         // the largest step the frame step stubs give the game (the fixups table's STEP_MAX, patch_nso.py ctx.step_max); 0 = FSTEP_MAX
      uint32_t screen_wide;      // wide-screen stubs (the fixups table's SCREEN_WIDE, a capability the build's stubs declare, patch_nso.py): DM_SCREEN_WIDE has something to act on; 0 = none
 +    uint32_t screen_aspect;    // NXForge: screen-shape stubs (the fixups table's SCREEN_ASPECT capability: Ocarina of Time, nxnative PR #3037); a taller DM_SCREEN_WIDE goes to them
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-     int movie_native_color_keys; // the movie SDK's MediaData uses the native buffer's colour index directly (MOVIE_NATIVE_COLOR_KEYS)
+     int fstep_variable;        // the rewritten main consumes elapsed-time steps at the 60 fps target
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 561c7aaf01e7694f9de78702fa0d79294f6b2755..3b340f37761ed2ec302940974ecdbcc611509a23 100644
+index 79bc548ec18d818bce527969ca7d30803c1380fb..8aa93a069e7eb2e3e823f32059090d3922120a48 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -423,6 +423,7 @@ static void read_layout(module_t *m, const char *dir) {
-         else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
+@@ -524,6 +524,7 @@ static void read_layout(module_t *m, const char *dir) {
          else if (!strcmp(key, "FRAME_STEP_120")) m->fstep_t120 = v != 0;
+         else if (!strcmp(key, "FRAME_STEP_VARIABLE")) m->fstep_variable = v == 1;
          else if (!strcmp(key, "SCREEN_WIDE")) m->screen_wide = (uint32_t)v;
 +        else if (!strcmp(key, "SCREEN_ASPECT")) m->screen_aspect = (uint32_t)v;
          else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
          else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
          else if (!strcmp(key, "FPS_TARGET_PTR")) m->fps_target_ptr = v;
-@@ -481,6 +482,7 @@ uint8_t *dm_fps_state;
- int dm_fps_step_max;   // the largest step the stubs give the game (STEP_MAX in its fixups table; 0 = FSTEP_MAX): the frame step holds frames and pays back within it (hle_nvn.c)
+@@ -591,6 +592,7 @@ int dm_fps_variable;   // elapsed-time steps selected at startup on a build that
+ static int g_fstep_variable;
  static const char *g_fps_mod;   // the module holding the state page (for the log)
  static int g_screen_wide;   // the build has wide-screen stubs (SCREEN_WIDE in its fixups table)
 +static int g_screen_aspect;   // NXForge: the build has screen-shape stubs too (SCREEN_ASPECT in its fixups table)
  int (*dm_front_screen)(unsigned *w, unsigned *h);   // the main screen's size in pixels, set by a front end that has one to match (front_mac.m); DM_SCREEN_WIDE=auto asks it
  static float g_render_scale_max = 1.0f;   // the render-scale stub's largest scale (RENDER_SCALE in its fixups table; 1 for a stub that only lowers the game's size)
  static int g_fstep_t120;                  // the frame step stub takes ticks of 1/120 s (the FRAME_STEP_120 capability): the page's unit (+0x38) is 120, and 40 fps is taken
-@@ -489,7 +491,7 @@ static void install_fps_state(module_t *m) {
-     dm_fps_state = m->base + m->fps_state_off; g_fps_mod = m->name; dm_fps_step_max = (int)m->step_max;
+@@ -602,7 +604,7 @@ static void install_fps_state(module_t *m) {
      if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
      g_fstep_t120 = m->fstep_t120;
+     g_fstep_variable = m->fstep_variable;
 -    g_screen_wide = m->screen_wide != 0;
 +    g_screen_wide = m->screen_wide != 0; g_screen_aspect = m->screen_aspect != 0;
  }
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
-@@ -544,6 +546,22 @@ void dm_fps_state_apply(void) {
+@@ -674,6 +676,22 @@ void dm_fps_state_apply(void) {
      if (cn && *cn) { char *end; unsigned long v = strtoul(cn, &end, 10); if (end == cn || *end || v > 3) LOG("[RED] DM_SHADOW_CASCADES=%s: 1, 2 or 3; keeping the game's shadow cascades", cn); else if (v) { scn = (uint32_t)v; LOG("%s: at most %u shadow cascades (DM_SHADOW_CASCADES; builds with the stub)", g_fps_mod, scn); } }
      memcpy(dm_fps_state + 0x308, &scn, sizeof scn);
      }
@@ -138,10 +112,10 @@ index 561c7aaf01e7694f9de78702fa0d79294f6b2755..3b340f37761ed2ec302940974ecdbcc6
      // (Breath of the Wild 1.9.0's patches.py) render that shape: the output keeps its width (1920) and takes the height that gives the ratio, a multiple of 48 so the
      // 2/3-size layout space (1280 wide) stays whole: 1.43 → 1920x1344 and 1280x896. State +0x48 u32 output height, +0x4c u32 layout height, +0x50 its float; 0 = 16:9
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index f2b16ef68bee07ec9c1dadd4202ef9c21c6c7035..9466106109f56ac45a81318382e364a69ab2255c 100644
+index 840559cc1a46f2765f7ea3da8d3909f977f3bd50..459466a9d7825ea40ebffebda3175cf18d1f86b1 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -102,12 +102,22 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -234,12 +234,22 @@ class LauncherSettingsTests(unittest.TestCase):
              self.assertNotIn('DM_SCREEN_ASPECT', build(gid, 'nvn'))
          with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'GFXAPI': 'nvn', 'SETTINGS_PLATFORM': 'ios'}):
              (Path(tmp) / 'main.fixups.tsv').write_text('# SCREEN_ASPECT\t1\n', encoding='utf-8')
@@ -166,7 +140,7 @@ index f2b16ef68bee07ec9c1dadd4202ef9c21c6c7035..9466106109f56ac45a81318382e364a6
          for default in ('1|', '|0', '1|0|1'):
              with self.subTest(default=default), tempfile.TemporaryDirectory() as tmp:
 diff --git a/dm/tools/tests/test_ocarina_screen_shape.py b/dm/tools/tests/test_ocarina_screen_shape.py
-index 6d7e001e964721fd65da01e77dd0534d7ae1d747..d5638966150d993c073e3b13b07c81de522a22d1 100644
+index d2e46ae93e05a62e4c6e3cb71aab9faaa926b40f..b50b38cf8104b560e7a86f60b6547b3e23b99ea7 100644
 --- a/dm/tools/tests/test_ocarina_screen_shape.py
 +++ b/dm/tools/tests/test_ocarina_screen_shape.py
 @@ -39,30 +39,48 @@ def record_hooks(others):
@@ -227,12 +201,12 @@ index 6d7e001e964721fd65da01e77dd0534d7ae1d747..d5638966150d993c073e3b13b07c81de
  
  class Arm64ScreenShape(unittest.TestCase):
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index eb2f7bcec1098ec02dcbf3609ac7f14bc3e14a63..7327ab5d79693ac9499b4a7f9d7816fc0161d795 100644
+index bb0aacb78f6ec50e1429e4b9ed5dd8f090ae97cc..a67c5638981ee99c9e393df81963bc4e926f8c22 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -461,7 +461,7 @@ DM_SAVE_BACKUPS	switch	`0` disables automatic start-of-session save clones in `<
+@@ -486,7 +486,7 @@ DM_SAVE_BACKUPS	switch	`0` disables automatic start-of-session save clones in `<
  DM_SAVE_SYNC	player	Cloud saves: the folder whose `<title ID>/save.dmsync` the save is synced through, `icloud` for iCloud Drive/nxnative Saves (the Mac); `0` or unset, off. The Mac launcher sets the folder chosen in its settings window's Cloud saves, the iPhone app the one picked in its launcher (dm/host/save_sync.h); regress.py, bench.py and the NSP script's own host runs set `0`
- DM_SAVE_SYNC_CHOICE	switch	Cloud saves: set by a front end that asks the player when the cloud's save and this device's both changed (any value: a save that changed on both sides is replaced on neither without a choice); `ask`: no choice yet, `cloud:<hash>` brings in the cloud's save with that hash, `local:<hash>` sends this device's over the cloud's save with that hash (`local:none`: the cloud had none), `offline`: the cloud could not be read before the start, so the host does not wait for it; unset, the newer save wins (dm/host/save_sync.c, docs/frontends.md)
+ DM_SAVE_SYNC_CHOICE	switch	Cloud saves: set by a front end that asks the player when the cloud's save and this device's both changed (any value: a save that changed on both sides is replaced on neither without a choice); `ask`: no choice yet, `cloud:<hash>` brings in the cloud's save with that hash, `local:<hash>` sends this device's over the cloud's save with that hash (`local:none`: the cloud had none), `offline`: play without the cloud for this session (the host neither waits for it nor sends during play or after exit); unset, the newer save wins (dm/host/save_sync.c, docs/frontends.md)
  DM_SCHEME_NAME	switch	Set by `build_ipa.sh` itself for xcodegen's `project.yml`: the Xcode scheme name, `DmIOS`, or `<display name> (<title ID>)` for a project prepared with `--prepare-xcode`
 -DM_SCREEN_ASPECT	player	`=<width/height>` (1.3 to 1.77, e.g. `1.6` for MacBook 16:10, `1.43` for the iPhone Duo) renders a build with installed screen-shape stubs in that shape: output 1920 wide, 1280-wide layout space, the HUD at the taller edges and 16:9's sides in view; `auto` the app window's own shape (iOS) or the main screen's below its notch (Mac, with a window; the loader then leaves the variable holding the ratio or `0`) when it is taller than 16:9, else 16:9; `0` or unset is 16:9; launcher setting
 +DM_SCREEN_ASPECT	player	`=<width/height>` (1.3 to 1.77, e.g. `1.6` for MacBook 16:10, `1.43` for the iPhone Duo) renders a build with installed screen-shape stubs, or a build with screen-shape stubs (Ocarina of Time, nxnative PR #3037), in that shape: output 1920 wide, 1280-wide layout space, the HUD at the taller edges and 16:9's sides in view; `auto` the app window's own shape (iOS) or the main screen's below its notch (Mac, with a window; the loader then leaves the variable holding the ratio or `0`) when it is taller than 16:9, else 16:9; `0` or unset is 16:9; launcher setting

@@ -10,7 +10,7 @@ Subject: host-threads: Host threads and sync fixes
  3 files changed, 9 insertions(+), 6 deletions(-)
 
 diff --git a/dm/host/hle_jit.c b/dm/host/hle_jit.c
-index fcfb4b2193800d90dc05ee75f43db1d33739b2f0..654b87b848fc2c7e58ed485bd31ca039b4dd7187 100644
+index 2888f15a6648b8621b603f3487bb1b2b3d231762..63df9596faefd8b78edef78d9233d45fe1f58432 100644
 --- a/dm/host/hle_jit.c
 +++ b/dm/host/hle_jit.c
 @@ -37,6 +37,7 @@ static int jit_log_all(void) { static int v = -1; if (v < 0) { const char *e = g
@@ -48,10 +48,10 @@ index fcfb4b2193800d90dc05ee75f43db1d33739b2f0..654b87b848fc2c7e58ed485bd31ca039
              q += k; if (*q == ',') q++;
          }
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index 82fa21b11731ff9150947d476df432111c70e96b..0f229eeb9ab003daa67cc4aba49b52f3e430fd2d 100644
+index 523ab525529405a7a414ccd789327a6c3a135752..0de394dcacc818a3ddd971c62826b9eb790df67d 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
-@@ -346,7 +346,10 @@ HLE_FORCE("_ZN2nn4diag6detail7PutImplERKNS0_11LogMetaDataEPKcm", "game log → h
+@@ -585,7 +585,10 @@ HLE_FORCE("_ZN2nn4diag6detail7PutImplERKNS0_11LogMetaDataEPKcm", "game log → h
  static void diag_abort(uint32_t res, void *lr) {
      module_t *m = module_of(lr);
      LOG("game called nn::diag abort: Result %#x, call site %s+%#llx", res, m ? m->name : "?", m ? (unsigned long long)((uint8_t *)lr - m->base) : (unsigned long long)(uintptr_t)lr);
@@ -63,7 +63,7 @@ index 82fa21b11731ff9150947d476df432111c70e96b..0f229eeb9ab003daa67cc4aba49b52f3
  }
  HLE_FORCE("_ZN2nn4diag6detail9AbortImplEv", "game aborted", void, h_diag_Abort0, void) { diag_abort(0, dm_bigstack_caller(__builtin_return_address(0))); }
 diff --git a/dm/host/tests/t_condvar.c b/dm/host/tests/t_condvar.c
-index 90a06e712a2eb55464fec80d097d5586541f9d06..95bd93c2c0077feca91c423eca588947933ed229 100644
+index 414537e70e045ae536a32f18ebf81d71a1eebcc8..e45b0448cdfd083bf672662f1ddf4082b662bca8 100644
 --- a/dm/host/tests/t_condvar.c
 +++ b/dm/host/tests/t_condvar.c
 @@ -28,9 +28,9 @@ static void *reader(void *a) {
@@ -78,8 +78,8 @@ index 90a06e712a2eb55464fec80d097d5586541f9d06..95bd93c2c0077feca91c423eca588947
      state_set(3);
      return NULL;
  }
-@@ -44,7 +44,7 @@ static void *waiter(void *a) {
-     g_wtag = svc_thread_main_init();
+@@ -45,7 +45,7 @@ static void *waiter(void *a) {
+     { uint64_t c[31] = {0, 0, 0, 0, 44, 0}; svc_thread(0x08, c); g_rtag = (uint32_t)c[1]; }   // before R runs: R starts on g_go, set in the hook
      uint32_t z = 0; atomic_compare_exchange_strong(&g_mutex, &z, g_wtag);                 // W holds the lock
      dm_test_cv_after_release = hook;
 -    uint64_t r[31] = {(uint64_t)&g_mutex, (uint64_t)&g_key, g_wtag, (uint64_t)-1};

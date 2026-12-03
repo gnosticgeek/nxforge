@@ -10,26 +10,25 @@ Idea from the fork survey (PranavDupati/ninboy-hat-for-macos, widmonstertony's d
  dm/games/settings.tsv                    |  2 ++
  dm/host/front_mac.m                      | 40 ++++++++++++++++++++++--
  dm/tools/tests/test_launcher_settings.py |  2 +-
- docs/agents/symptoms.md                  |  1 +
  docs/env_switches.tsv                    |  2 ++
  docs/settings.md                         |  8 +++++
- 6 files changed, 51 insertions(+), 4 deletions(-)
+ 5 files changed, 50 insertions(+), 4 deletions(-)
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index e8d36295173432dd64be139ff182e427e641e270..7e1663cdb4570f926b1230219197715f3cdc179c 100644
+index ee34fadaf4d4eb44ac741412e9d23fbcf0f89546..4ccf93f6e29911afa786407c306a80568cf3b2ed 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -38,6 +38,8 @@ DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
+@@ -47,6 +47,8 @@ DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
  DM_STICK_DEADZONE_L	choice	0=Off,5=5%,8=8%,10=10%,12=12%,15=15%,20=20%,25=25%,30=30%	0	always	Controls	Left stick deadzone	For a stick that drifts: the middle of its travel reads as centred.
  DM_STICK_DEADZONE_R	choice	0=Off,5=5%,8=8%,10=10%,12=12%,15=15%,20=20%,25=25%,30=30%	0	always	Controls	Right stick deadzone
  DM_PAD_PRESS_TO_JOIN	toggle	-	0	always	Controls	Press a button to join
 +DM_MOUSE_CAMERA	toggle	-	0	platform:mac	Controls	Mouse camera	Hold the right mouse button and move the mouse to turn the camera (the right stick).
 +DM_MOUSE_CAMERA_SPEED	range	0.25:4:0.25	1.0	platform:mac	Controls	Mouse camera speed		needs=DM_MOUSE_CAMERA=1
  DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it (on iPhone and iPad, after each start). The system asks once for Bluetooth access.
+ DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
  DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
- DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index d9258f50b98b7548992f5b01e6ad6d679b950ede..92d414f4bb7f875895ff960b36dde531198afdaa 100644
+index 1eabcfac3f997def4970fbd52c287b1ea5090eef..ec8f37079efcc03692d520282e07ac4253e329d0 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -6,7 +6,7 @@
@@ -41,7 +40,7 @@ index d9258f50b98b7548992f5b01e6ad6d679b950ede..92d414f4bb7f875895ff960b36dde531
  // Controllers: face buttons as on the iPhone, by position (right A, bottom B, top X, left Y) or on a Nintendo pad by its labels (pad_apple.h) while the face buttons are not remapped, shoulders L R, triggers ZL ZR, Menu + Options −, both sticks and their presses.
  // Each controller is a player of its own (local co-op): the first one connected is player 1, together with the keyboard, the next player 2, and so on up to 8 (pad_slots.h);
  // DM_PAD_MERGE=1 merges every controller into player 1 instead, DM_KBD_PLAYER=own makes the keyboard player 1 on its own, with the controllers from player 2 on.
-@@ -272,9 +272,14 @@ static void cursor_hide_for_input(void) {
+@@ -394,9 +394,14 @@ static void cursor_hide_for_input(void) {
      NSView *v = g_win.contentView;
      if (NSPointInRect([v convertPoint:g_win.mouseLocationOutsideOfEventStream fromView:nil], v.bounds)) [NSCursor setHiddenUntilMouseMoves:YES];
  }
@@ -57,7 +56,7 @@ index d9258f50b98b7548992f5b01e6ad6d679b950ede..92d414f4bb7f875895ff960b36dde531
      dm_input_set(g_btn, lx, ly, rx, ry);
  }
  // Key and controller map (the sidebar's Controls section, quick_settings_mac.swift; saved per game). Actions 0–15 are the NpadButton bits (dm_input.h: A B X Y, the stick presses,
-@@ -544,7 +549,33 @@ static void pads_reread(void) {
+@@ -675,7 +680,33 @@ static void pads_reread(void) {
      for (jc1_pad *d = g_jc1_pads; d; d = d->next) jc1pad_read(d);
  }
  static void hq_close(void);
@@ -74,7 +73,7 @@ index d9258f50b98b7548992f5b01e6ad6d679b950ede..92d414f4bb7f875895ff960b36dde531
 +    g_mcam_dx = g_mcam_dy = g_mrx = g_mry = 0; push();
 +}
 +static void mcam_hold(void) {
-+    if (g_mcam_held || !mcam_on() || !g_input_on) return;
++    if (g_mcam_held || !mcam_on() || !g_in.kbd_on) return;
 +    g_mcam_held = 1; g_mcam_dx = g_mcam_dy = 0; CGAssociateMouseAndMouseCursorPosition(false); [NSCursor hide];
 +    g_mcam_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
 +    dispatch_source_set_timer(g_mcam_timer, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC), 8 * NSEC_PER_MSEC, NSEC_PER_MSEC);
@@ -86,12 +85,12 @@ index d9258f50b98b7548992f5b01e6ad6d679b950ede..92d414f4bb7f875895ff960b36dde531
 +        g_mcam_dx = g_mcam_dy = 0; push(); });
 +    dispatch_resume(g_mcam_timer);
 +}
- static void input_release(void) {
+ static void kbd_release(void) {
 +    mcam_release();
-     hq_close();   // the prompt or the hold indicator, if one is up: the Games app the system opens for Home takes the focus too
-     [NSCursor setHiddenUntilMouseMoves:NO];
-     display_awake(0);
-@@ -942,6 +973,9 @@ void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect =
+     g_btn = 0; g_w = g_a = g_s = g_d = 0; g_rl = g_ru = g_rr = g_rd = 0; push();
+     if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
+ }
+@@ -1104,6 +1135,9 @@ void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect =
      dm_touch_set(&t, 1); g_mouse_down = 1;
  }
  - (void)mouseUp:(NSEvent *)e { (void)e; if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); } }
@@ -101,7 +100,7 @@ index d9258f50b98b7548992f5b01e6ad6d679b950ede..92d414f4bb7f875895ff960b36dde531
  // The drawable follows the view in pixels: a layer assigned to a layer-backed view kept the drawable at the first window's 1280x720 in fullscreen too, so the game picture was
  // scaled down to it and up again by the compositor
  - (void)fitDrawable {
-@@ -1990,7 +2024,7 @@ void front_run(void (*guest)(void)) {
+@@ -2319,7 +2353,7 @@ void front_run(void (*guest)(void)) {
              if (e.type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) return e;   // ⌘ shortcuts go to the menu; a key released while ⌘ is held still reaches the game, or it would stay pressed
              if (assign_key(e)) return nil;   // a key being assigned in the Controls section
              if (e.type == NSEventTypeKeyDown && fn_shortcut(e)) return e;   // fn (Globe) + a letter is the system's (fn+F full screen, GitHub issue #873), not the game's F
@@ -111,35 +110,23 @@ index d9258f50b98b7548992f5b01e6ad6d679b950ede..92d414f4bb7f875895ff960b36dde531
                  { int k = qs_key(e); if (k) return k > 0 ? nil : e; }   // NXForge: P peeks, C compares, / searches; a text field keeps its typing (front_mac_quick_settings.inc)
                  int nav = e.keyCode == 126 ? NAV_UP : e.keyCode == 125 ? NAV_DOWN : e.keyCode == 123 ? NAV_LEFT : e.keyCode == 124 ? NAV_RIGHT : e.keyCode == 36 || e.keyCode == 49 || e.keyCode == 76 ? NAV_OK
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index b947bed63dd749153e924279af77696fad955f0e..c0ac7faddbb475bbe7af51ef2cb582c22a12d9f5 100644
+index cc43419a45f53ae7424ec2ac2a1f76758cf85549..6299f100cc2b90f17028a9e1ff80b1cb2d6e72b1 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -78,7 +78,7 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -198,7 +198,7 @@ class LauncherSettingsTests(unittest.TestCase):
          self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
-         self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION'})
+         self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_VIEWPORT_CUSTOM', 'DM_VIEWPORT_SCALE', 'DM_VIEWPORT_X', 'DM_VIEWPORT_Y'})
          self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
 -        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_PRESENT_AA', 'DM_PRESENT_EDR', 'DM_PRESENT_EDR_STRENGTH', 'DM_PRESENT_INTERP', 'DM_PIXEL_ART'})   # Mac-only Display mode, NVN texture filtering, and NXForge's present options (the Mac sidebar's too)
 +        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_PRESENT_AA', 'DM_PRESENT_EDR', 'DM_PRESENT_EDR_STRENGTH', 'DM_PRESENT_INTERP', 'DM_PIXEL_ART', 'DM_MOUSE_CAMERA', 'DM_MOUSE_CAMERA_SPEED'})   # Mac-only Display mode, NVN texture filtering, and NXForge's present options (the Mac sidebar's too)
          self.assertNotIn('DM_NVN_ANISO', build('0100535012974000', 'vulkan', 'mac'))
          self.assertNotIn('DM_NVN_ANISO', build('010014E00DB56000', 'gl', 'mac'))
          s = mac['DM_FULLSCREEN']
-diff --git a/docs/agents/symptoms.md b/docs/agents/symptoms.md
-index fe9a167b2d13c89363467fceec4d2b13717ee38b..0766a184f2a54854a5923c45e2068cfd629bd82a 100644
---- a/docs/agents/symptoms.md
-+++ b/docs/agents/symptoms.md
-@@ -10,6 +10,7 @@ One line per symptom in the [subsystem references](../reference/): what you see
- - package identification stops with `ValueError: subsection not found` in `pfs0_names`, or LibHac reports `ResultFsPathNotFound` opening the last file of an NSP. → [PFS0 file-name table missing its final NUL](../reference/packing.md#pfs0-file-name-table-missing-its-final-nul)
- - `no base game, only update packages: pack the base game and its update into one NUP`, even when the update carries the complete game's files (issue #1195). → [A NUP with complete standalone updates stops at "no base game"](../reference/packing.md#a-nup-with-complete-standalone-updates-stops-at-no-base-game)
- - packing a registered build from a derived profile on a multi-build game prints `[RED] this Mac app uses <ver> (<disp>), which game profile <id> was not brought up on (...): its settings, with this version's own shaders; every module is a registered build`, naming `<ver>` among the registered builds. Or, when a profile registers an update whose shaders are not in `shader_versions` and both the base and update are present, the build stays non-derived and packs `shader_versions`' shader libraries into the update instead of the update's own shaders. → [A registered update with its own shader tables is reported red or packed with another version's shaders](../reference/packing.md#a-registered-update-with-its-own-shader-tables-is-reported-red-or-packed-with-another-versions-shaders)
-+- the build prints `[RED] this Mac app uses v917504 (1.8.0), which game profile 0400C3F00006E000 was not brought up on (v0 1.0.0, v917504 1.8.0): its settings, with this version's own shaders; every module is a registered build`, naming the version among the registered ones. → [A registered update packed with its own shader tables is reported as one the profile was not brought up on](../reference/packing.md#a-registered-update-packed-with-its-own-shader-tables-is-reported-as-one-the-profile-was-not-brought-up-on)
- - `[RED] a NUP packs only a game with a profile, and <title ID> has none: the survey that makes a provisional profile reads NSPs`, or the same line for a dump folder (issue #1265). A folder holding `exefs/` and `romfs/` directly, or only `updates/<version>/`, was not taken for a dump at all: the script asks for `prod.keys`, then stops with `no NSP with a readable title ID`. → [A NUP or a dump of a game with no profile stops before the survey](../reference/packing.md#a-nup-or-a-dump-of-a-game-with-no-profile-stops-before-the-survey)
- - the game reloads one asset for ever: a background loader takes about a core and the process several (Ocarina of Time: 412% CPU on the Mac, `OptimizeChangeBanc` and `ParallelDecompThread` busy all session, one model and its texture opened about 22 times a second). Or, from the NSP script: `vN: K file(s) whose bytes do not start as their names promise (a .zs file that is not a zstd stream), so the game files are damaged`, then the files. → [A damaged file in a NUP or a dump has no hash to fail](../reference/packing.md#a-damaged-file-in-a-nup-or-a-dump-has-no-hash-to-fail)
- - `pack_nup.py`, or the NSP script on a NUP, ends in a Python traceback (`RecursionError` in `tree_bytes`) instead of a `[RED]` line. → [A NUP whose folder contains itself](../reference/packing.md#a-nup-whose-folder-contains-itself)
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 376d2f036619efeadce069db60b89573957c9152..3f0c627c7d87c3df23f04526c706e38ff8f6044f 100644
+index 5869d0f5ad5d201aed6db6c0c2d630e0283d8cdd..16d2730bf93515944b34bd1d590cde14ac573d03 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -158,6 +158,8 @@ DM_MOTION_AXES	switch	`=<map>` such as `x,-z,y`: maps Apple's controller axes to
+@@ -169,6 +169,8 @@ DM_MOTION_AXES	switch	`=<map>` such as `x,-z,y`: maps Apple's controller axes to
  DM_MOTION_GAIN	switch	`=<gain>`: how fast the orientation is pulled toward the measured gravity, in rad/s per unit error (default 0.5; `0` integrates the gyro alone)
  DM_MOTION_HID	switch	On the Mac, `0` disables the passive HID motion fallback of a Switch Pro Controller, a DualShock 4 over Bluetooth, and an 8BitDo Ultimate 2 Wireless over Bluetooth (`motion_pro_mac.h`); enabled by default when exactly one physical pad and one GameController controller of a model can use the same player slot; usable GameController motion takes priority
  DM_MOTION_LOG	diagnostic	`=1` logs player 1's mapped motion sample once a second per source (phone / GameController / controller HID; acceleration in G, gyro in revolutions/s), for checking the axes: flat and still reads acc 0 0 -1
@@ -147,12 +134,12 @@ index 376d2f036619efeadce069db60b89573957c9152..3f0c627c7d87c3df23f04526c706e38f
 +DM_MOUSE_CAMERA_SPEED	player	`=<x>` (0.25 to 4, 1 by default): the mouse camera's gain; at 1 about 2,500 points a second is a full deflection
  DM_MOVIE_TRACE	diagnostic	When set, the movie decoder logs every call with its thread and decoder (by default the first 12 calls, then every 2^k-th)
  DM_MSL_DIR	path	Parent folder of the shader libraries: NVN loads from `b-<chain version>/` or the one file `b-<chain version>.img` beneath it, Vulkan from `vk/`, GL from `gl/`; the app and the Mac launcher set it
- DM_MSL_LIB_COPY	diagnostic	`1` copies every `.metallib` mapping into allocator-owned `dispatch_data` on the Mac as iOS does (`nvn_mtl.m` `lib_from_map`); `0` borrows the file mapping on iOS as the Mac does by default
+ DM_MSL_LIB_COPY	diagnostic	`1` disables whole-image slicing and copies every `.metallib` mapping into allocator-owned `dispatch_data` on Mac and iOS (`nvn_mtl.m` `lib_from_map`); `0` borrows loose-file mappings on iOS too (packed `b-<chain>.img` images are mapped once and sliced by default when address space allows)
 diff --git a/docs/settings.md b/docs/settings.md
-index 8155f0e9ccb216d24820dc47b8dd7dc1b0476eb2..4e5502793c11c7e3c186dc7af07a665dc7c8005d 100644
+index 2ff61f6f07a7b1bd6253db03a0bef0ff9db7865f..5318865569ed14f2a0c81ccd321579f7865db960 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -145,6 +145,14 @@ A controller's vibration weaker than this stays off, and the rest is spread over
+@@ -178,6 +178,14 @@ A controller's vibration weaker than this stays off, and the rest is spread over
  
  Off by default: each controller is a player as soon as it connects, in the order the system lists them. On: a controller becomes a player only when you press one of its buttons, as the lowest player free, so the players choose their order and how many play. That press also reaches the game. When a game asks for more players than have joined, a prompt over the game waits for the others to press a button; B closes it.
  
