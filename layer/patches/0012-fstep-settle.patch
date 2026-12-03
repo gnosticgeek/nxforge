@@ -15,7 +15,7 @@ takes that frame as a stall and does not pay its lateness back. DM_NVN_PAUSE_WAR
  4 files changed, 68 insertions(+)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 4cb88521cfb5f5f7f28174573bba1c017c00a9dd..e7c6ff5c38ac9bba8785685c8c3d6c3dc1d8166e 100644
+index 84dc3cc343eead2d9ae61e02ad5bb16397ac224e..d388531085547cdf5883943ad369831813a824e1 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -26643,6 +26643,41 @@ static void sub_cut_begin(void) { g_cut_draw0 = g_stat_draw; }
@@ -60,7 +60,7 @@ index 4cb88521cfb5f5f7f28174573bba1c017c00a9dd..e7c6ff5c38ac9bba8785685c8c3d6c3d
  // Whether a segment may end here, the pass aside: pass_split_try ends a pass only when the commit after it will be made
  static int sub_cut_ready(void) {
      int n = cut_draws();
-@@ -28924,6 +28959,7 @@ static int present_now(id<MTLTexture> src_in, uint64_t serial, double period, ui
+@@ -28925,6 +28960,7 @@ static int present_now(id<MTLTexture> src_in, uint64_t serial, double period, ui
      if (atomic_load(&g_gpu_lost) || atomic_load(&g_present_suspended)) return 0;
      CAMetalLayer *layer = (__bridge CAMetalLayer *)front_metal_layer();
      if (!layer) return 0;

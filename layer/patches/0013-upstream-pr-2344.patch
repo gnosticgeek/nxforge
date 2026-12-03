@@ -36,7 +36,7 @@ index 1da8db2558978b0b95112cb12838cd84bab30fd7..c67bccbcdf8c48ab4b42fcbf443da920
  - [Unused border corrections retain sample registers](../../../docs/reference/rendering.md#unused-border-corrections-retain-sample-registers): about 1.5 ms of GPU a frame at 1080p ([measurements](#unused-border-corrections)).
  - [A DualSense's microphone over Bluetooth](../../../docs/reference/audio.md#a-dualsenses-microphone-over-bluetooth): not usable on a Mac. GameController reads the controller's mic frames as button presses and sticks, and the Mac's 15 ms Bluetooth polling carries 43 of its 100 frames a second, so the launcher offers the controller's mic only over USB, where its matched USB HID device is selected and unmuted before capture (verified on a DualSense over USB on M5 Pro / macOS 27.2 with #1822's capture; retest on `main`, multi-DualSense hardware, and DualSense Edge remain open).
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index e7c6ff5c38ac9bba8785685c8c3d6c3dc1d8166e..3a4395e65de7feef10a013ebcefbf09228acbaca 100644
+index d388531085547cdf5883943ad369831813a824e1..00c98fbd72f267581daf5827565be967e5a61aac 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -11000,10 +11000,15 @@ static inline int pool_seen_t(int id_, int dtt) {

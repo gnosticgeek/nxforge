@@ -11,7 +11,7 @@ Subject: gfx-metal: Metal backend: present filters, AA, aniso floor, watchdog,
  dm/gfx/nvn/nvn_dirty.c             |   8 +-
  dm/gfx/nvn/nvn_geometry.inc        |   1 +
  dm/gfx/nvn/nvn_mtl.h               |   1 +
- dm/gfx/nvn/nvn_mtl.m               | 986 ++++++++++++++++++++++++++---
+ dm/gfx/nvn/nvn_mtl.m               | 989 ++++++++++++++++++++++++++---
  dm/gfx/nvn/nvn_owner.h             |   2 +
  dm/gfx/nvn/nvn_owner.m             |   2 +
  dm/gfx/tests/Makefile              |  37 +-
@@ -28,7 +28,7 @@ Subject: gfx-metal: Metal backend: present filters, AA, aniso floor, watchdog,
  dm/gfx/tests/t_tg_spill.m          |   2 +-
  dm/gfx/tests/t_upscaler_mfx.m      |   2 +-
  dm/gfx/tests/t_view_swizzle.m      |   2 +-
- 23 files changed, 1299 insertions(+), 140 deletions(-)
+ 23 files changed, 1301 insertions(+), 141 deletions(-)
 
 diff --git a/dm/gfx/README.md b/dm/gfx/README.md
 index 4ad653b60d029be12a4f96c18d2a7c7a908796b4..96eb6d8998725b1e75a4cdaade83fbc70490fa4f 100644
@@ -376,7 +376,7 @@ index 08883d13a7cf1720653cd7546f1ca7c23577428e..43f15ae9368a3bd73d7dd9b0fca619d4
  void mtl_set_depth_zero(int on);          // NVN depth mode: 1 = near is 0 (D3D / Metal), 0 = near is -w (GL, NVN's default); picks the vertex shaders' entry point (see shader_load in nvn_mtl.m)
  void mtl_device_reset_depth(void);        // Reset depth mode to NVN's default (near = -w) and clear the per-device loaded-vertex counter on nvnDeviceInitialize
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb90250c70c 100644
+index f08a1640cea7f47368b115d9fdb7b59623810652..ba46107966fae46d97843991d177a33ad9f4412f 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -3,6 +3,13 @@
@@ -831,15 +831,16 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      if (g_nvs) { post((post_op){3, NULL, VIS_FOLD, 0, 0, 0, vis_snapshot()}); vis_clear(); }   // this submission's slots after its last report: read at its completion (Occlusion queries)
      gw_commit(fence); rc_commit(fence);
      if (g_vis_ring_i >= 0) g_vis_ring[g_vis_ring_i].fence = fence;
-@@ -3988,6 +4222,7 @@ uint64_t mtl_sub_commit(void) {
+@@ -3988,16 +4222,18 @@ uint64_t mtl_sub_commit(void) {
      cctx_t cctx = cctx_take();
      cbs_list *cbs = cbs_take(); cbs_fly_put(fence, cbs);
      seg_clk *sc = g_sclk; uint32_t seg_last = g_seg; g_sclk = NULL;
 +    cbn_entry cbn = cbn_close('e', seg_last, fence);
      pthread_mutex_lock(&g_post_mu);
      if (!atomic_load(&pr->claimed) && pr->fence) MDIE("post ring: the writes of fence %llu never ran, %d submissions on (more in flight than the allocator pool allows)", (unsigned long long)pr->fence, POST_RING);
-     pr->n = n; pr->ops = ops; pr->gml = CFBridgingRetain(g_gml_writebacks); pr->sc = sc; pr->seg_last = seg_last; pr->t_commit = guest_ns(); pr->t_ready = g_sub_ready; g_sub_ready = 0; atomic_store(&pr->claimed, 0); atomic_store(&pr->fence, fence);
-@@ -3995,9 +4230,10 @@ uint64_t mtl_sub_commit(void) {
+-    pr->n = n; pr->ops = ops; pr->gml = CFBridgingRetain(g_gml_writebacks); pr->sc = sc; pr->seg_last = seg_last; pr->t_commit = guest_ns(); pr->t_ready = g_sub_ready; g_sub_ready = 0; atomic_store(&pr->claimed, 0); atomic_store(&pr->fence, fence);
++    pr->n = n; pr->ops = ops; pr->gml = (void *)CFBridgingRetain(g_gml_writebacks); pr->sc = sc; pr->seg_last = seg_last; pr->t_commit = guest_ns(); pr->t_ready = g_sub_ready; g_sub_ready = 0; atomic_store(&pr->claimed, 0); atomic_store(&pr->fence, fence);
+     pthread_mutex_unlock(&g_post_mu);
      int lost_test = gpu_lost_test();
      [o addFeedbackHandler:^(id<MTL4CommitFeedback> cb) {
          gpu_tag_done(gpu_f, cb.GPUStartTime, cb.GPUEndTime);
@@ -1615,7 +1616,15 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      cbs_list *cbs = cbs_take(); uint64_t cbs_fence = g_fence + 1; cbs_fly_put(cbs_fence, cbs);
      DmCommitFB *o = [DmCommitFB new]; o->gpu_tag = f + 1;
      atomic_fetch_add(&g_seg_inflight, 1);
-@@ -26688,8 +27274,13 @@ void mtl_exec(const uint8_t *p) {
+@@ -26089,6 +26675,7 @@ static void sub_cut_(int force) {
+         atomic_fetch_sub(&g_seg_inflight, 1);
+         gpu_tag_done(f, cb.GPUStartTime, cb.GPUEndTime);
+         if (sc) { if (k < SEG_CLK_N) { atomic_store(&sc->t[k][0], gpu_s_guest_ns(cb.GPUStartTime)); atomic_store(&sc->t[k][1], gpu_s_guest_ns(cb.GPUEndTime)); } seg_clk_put(sc); }
++        cbn_failed(&cbn, cb.error);   // NXForge: the failed command buffer named, with the ones before it
+         if (cb.error) { atomic_store(&g_last_commit_error, 1); static int k; if (k++ < 8) MLOG("[RED] segment command buffer execution error: %s", cb.error.description.UTF8String); res_top_once(cb.error); }
+         char where[64]; snprintf(where, sizeof where, "fence %llu, segment %u", (unsigned long long)cbs_fence, k); cbs_feedback(cbs, cb.error, where);
+         gpu_lost_check(cb.error, "segment");
+@@ -26688,8 +27275,13 @@ void mtl_exec(const uint8_t *p) {
              case OP_AS_COPY: as_exec_copy(a); break;
              case OP_BIND_AS: as_exec_bind(a); break;
              case OP_RT_DISPATCH: g_fb_tiled_bar = 0; dispatch_rays(a); break;
@@ -1631,7 +1640,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
              case OP_BARRIER: { int32_t bits; memcpy(&bits, a, 4);   // ordered at the next draw pass (barrier_game); inside a pass with shader writes, the pass ends first (swrite_note); in one without, before its next write (prog_swrites)
                  int order = g_enc && (bits & (NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_ORDER_FRAGMENTS_TILED_BIT));
                  int split = g_enc && g_pass_swrite && (order || (bits & NVN_BARRIER_ORDER_INDIRECT_DATA_BIT));
-@@ -26731,6 +27322,8 @@ void mtl_exec(const uint8_t *p) {
+@@ -26731,6 +27323,8 @@ void mtl_exec(const uint8_t *p) {
  }
  
  // ---------- Present: draw the swapchain texture to the CAMetalLayer; optional screenshot ----------
@@ -1640,7 +1649,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
  static uint64_t g_present_n;
  static uint64_t g_present_ser;   // serial of the texture present_now last showed (tests: which of a present's pictures the display link showed)
  // A window of 8-bit channels: its bytes are what a screenshot saves, and what the SDR present shows as they are
-@@ -26782,6 +27375,20 @@ enum { PRESENT_FAILED, PRESENT_STANDARD, PRESENT_METALFX };
+@@ -26782,6 +27376,20 @@ enum { PRESENT_FAILED, PRESENT_STANDARD, PRESENT_METALFX };
  static int present_offscreen_m4_ex(id<MTLTexture> src, const int crop[4], id<MTLTexture> out, int use_fx, void (^done)(int));
  static int present_offscreen_m4(id<MTLTexture> src, const int crop[4], id<MTLTexture> out, void (^done)(int));
  static int present_offscreen_wait(id<MTLTexture> src, const int crop[4], id<MTLTexture> out);
@@ -1661,7 +1670,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
  // Native game picture size for a clean screenshot: the valid cropped rectangle from src, expanded along one axis when the game draws anamorphically (e.g. Super Mario Galaxy 2's
  // 1200x960 storybook crop in a 16:9 layer) so the picture keeps its presented aspect without downscaling either axis or letterboxing into the backing texture's shape.
  static int present_capture_size(id<MTLTexture> src, const int crop[4], size_t *out_w, size_t *out_h) {
-@@ -27026,6 +27633,68 @@ void dm_gfx_addr_note(uint64_t a, char *note, size_t n) {
+@@ -27026,6 +27634,68 @@ void dm_gfx_addr_note(uint64_t a, char *note, size_t n) {
      { char vn[200]; void nvn_vpool_note(uint64_t, char *, size_t); nvn_vpool_note(a, vn, sizeof vn); NOTE("%s", vn); }
      #undef NOTE
  }
@@ -1730,7 +1739,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
  void dm_gfx_texdump_next(const char *path) {
      if (g_td_frame == -2) td_note(nil, 0);   // read DM_NVN_TEXDUMP first, so it does not override the request
      g_td_path = strdup(path); g_td_list = [NSMutableArray array]; g_td_done = 0; g_td_frame = (long)atomic_load(&g_cur_frame) + 1;
-@@ -27284,6 +27953,7 @@ void mtl_present_edr(float potential, float live) {
+@@ -27284,6 +27954,7 @@ void mtl_present_edr(float potential, float live) {
      pthread_mutex_unlock(&g_hdr_mu);
      if (changed && hdr_mode()) MLOG("HDR: the screen's EDR headroom is %.2f at most, %.2f now", potential, live);
  }
@@ -1738,7 +1747,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
  static int hdr_capable_locked(uint64_t now) {
      if (!g_edr_pushed) return 0;   // no front end yet (headless, before the window): SDR, decided once it pushes
      int raw = g_edr_pot > 1.0f;
-@@ -27327,7 +27997,7 @@ int mtl_hdr_vi(uint16_t *peak) {
+@@ -27327,7 +27998,7 @@ int mtl_hdr_vi(uint16_t *peak) {
  #define HDR_ITM_MAX 10000.0
  static double hdr_itm_lhdr(void) {
      double h = g_hdr_test_peak;
@@ -1747,7 +1756,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      return fmin(HDR_ITM_MAX, fmax(h, 1.0) * MTL_HDR_PAPER_WHITE);
  }
  // The present pass's 16 constants (present.metal Crop): the crop rectangle of tex and its edges clamped to texel centres (r: x, y, w, h), flipped for the lower-left origin; for
-@@ -27350,7 +28020,8 @@ static void present_uniforms(float u[PRESENT_UNIFORMS], id<MTLTexture> tex, cons
+@@ -27350,7 +28021,8 @@ static void present_uniforms(float u[PRESENT_UNIFORMS], id<MTLTexture> tex, cons
      u[12] = MTL_HDR_PAPER_WHITE;
  }
  // The layer the present wants (front_layer_hdr): HDR with DM_HDR=1 or 2 on a screen with EDR headroom, one layer for both HDR routes
@@ -1757,7 +1766,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
  __attribute__((weak)) void front_layer_hdr(int mode) { (void)mode; }   // front_mac.m, front_ios.m; graphics unit tests have none
  __attribute__((weak)) void front_edr_poll(void) {}                   // the same
  // At each present with DM_HDR=1 or 2 (present_now, on the present thread): the screen's headroom asked for every 32 presents, and a new layer mode once it is wanted at two presents
-@@ -27358,6 +28029,7 @@ __attribute__((weak)) void front_edr_poll(void) {}                   // the same
+@@ -27358,6 +28030,7 @@ __attribute__((weak)) void front_edr_poll(void) {}                   // the same
  // Game's HDR, a game that vi told HDR and that still presents an 8-bit window 600 presents later stays on the inverse tone map of that window; that is logged once
  static void hdr_layer_update(MTLPixelFormat src) {
      static int asked = HDR_LAYER_SDR, last = HDR_LAYER_SDR, sdr_told, native_told, route_was = -1; static unsigned polls; static uint32_t native_8bit;
@@ -1765,7 +1774,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      int on = hdr_mode();
      if (on && polls++ % 32 == 0) front_edr_poll();
      if (on && !native_told) { native_told = 1; int v = mtl_hdr_game_native();
-@@ -27377,21 +28049,38 @@ static void hdr_layer_update(MTLPixelFormat src) {
+@@ -27377,21 +28050,38 @@ static void hdr_layer_update(MTLPixelFormat src) {
  // whole-window captures); the sampler once
  static pthread_mutex_t g_present_pso_mu = PTHREAD_MUTEX_INITIALIZER;
  static NSMutableDictionary<NSNumber *, id<MTLRenderPipelineState>> *g_present_pso;
@@ -1810,7 +1819,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
          if (!g_present_pso) g_present_pso = [NSMutableDictionary dictionary];
          g_present_pso[key] = ps; g_present_pso_made++;
          if (!g_blit_samp) {
-@@ -27459,14 +28148,14 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
+@@ -27459,14 +28149,14 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
      NSUInteger r[4]; if (!present_crop_rect(src, crop, r)) return 0;
      double dw = dst.width, dh = dst.height, pw, ph;
      present_shape(src, crop, &pw, &ph);
@@ -1827,7 +1836,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
      int full = vp.originX == 0 && vp.originY == 0 && vp.width == dw && vp.height == dh;
      static double last_vp[4];   // Log one line when the viewport changes (used by the real-device screen-level acceptance screen_check.py to check the aspect ratio)
-@@ -27479,6 +28168,7 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
+@@ -27479,6 +28169,7 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
      [en setViewport:vp];
      [en setRenderPipelineState:ps]; [en setFragmentTexture:present_raw_src(src) atIndex:0]; [en setFragmentSamplerState:g_blit_samp atIndex:0];
      float uv[PRESENT_UNIFORMS]; present_uniforms(uv, src, r, t_present_origin_ll, route);
@@ -1835,7 +1844,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      [en setFragmentBytes:uv length:sizeof uv atIndex:0];
      [en drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
      [en endEncoding];
-@@ -27492,21 +28182,103 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
+@@ -27492,21 +28183,103 @@ static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTex
  // Replacing the scaler waits for earlier presents; throttle replacement during resizing, and keep standard scaling for refused sizes. Offscreen captures own separate state.
  #define FX_REMAKE_PRESENTS 30
  // in, out: the scaler's own input and output (nil until needed); in_place_n, direct_n: presents that read the presented texture, wrote the canvas
@@ -1950,7 +1959,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
  }
  // MetalFX scales the content (cw x ch) to its rectangle on the canvas (vp) when the rectangle is at least as large in both directions and larger in one
  static int fx_wanted(MTLViewport vp, NSUInteger cw, NSUInteger ch) {
-@@ -27854,28 +28626,51 @@ static int up_mfx_encode(NvShader *cs) {
+@@ -27854,28 +28627,51 @@ static int up_mfx_encode(NvShader *cs) {
                              (unsigned long)out.height, (unsigned long)out.pixelFormat, sout ? "straight" : "drawn back", srgb ? ", decoded from sRGB" : root ? ", squared from its square roots" : same ? ", same encoding" : "");
      return 1;
  }
@@ -2009,7 +2018,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      MTL4RenderPassDescriptor *rp = [MTL4RenderPassDescriptor new];
      rp.colorAttachments[0].texture = dst;
      rp.colorAttachments[0].loadAction = full ? MTLLoadActionDontCare : MTLLoadActionClear;
-@@ -27887,7 +28682,16 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
+@@ -27887,7 +28683,16 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
      [en setArgumentTable:g_present_args atStages:MTLRenderStageFragment];
      [g_present_args setTexture:tex.gpuResourceID atIndex:0];
      [g_present_args setSamplerState:g_blit_samp.gpuResourceID atIndex:0];
@@ -2027,7 +2036,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      at_addr(g_present_args, uvb.gpuAddress, 0, "present table slot", 1);
      [en setViewport:vp]; [en setRenderPipelineState:ps];
      [en drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-@@ -27906,11 +28710,11 @@ static int present_offscreen_m4_ex(id<MTLTexture> src, const int crop[4], id<MTL
+@@ -27906,11 +28711,11 @@ static int present_offscreen_m4_ex(id<MTLTexture> src, const int crop[4], id<MTL
      [cb beginCommandBufferWithAllocator:al];
      int kind = present_encode_m4(cb, raw, out, crop, uvb, use_fx ? &fx : NULL);
      cb_end(cb, nil);
@@ -2041,7 +2050,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
          if (f.error) { MLOG("[RED] offscreen present: %s", f.error.description.UTF8String); gpu_lost_check(f.error, "offscreen present"); }
          done(f.error ? PRESENT_FAILED : kind);
      }];
-@@ -28040,11 +28844,12 @@ static id<MTLTexture> present_copy(id<MTLTexture> src, int k, uint64_t ticket) {
+@@ -28040,11 +28845,12 @@ static id<MTLTexture> present_copy(id<MTLTexture> src, int k, uint64_t ticket) {
      return v;
  }
  static int g_pq_used_q4 = 1;   // presenting thread only: 1 when the last committed present ran on g_q4, 0 on g_pq4 (drains across queue switches for shared g_fx_present)
@@ -2056,7 +2065,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      if (!g_fg_owing) gpu_keep_note(period);
      if (bootprof() && (g_present_n == 1 || g_present_n % 120 == 0)) {
          if (g_present_n == 1) g_bp_first_present = bp_now() - g_bp_t0;
-@@ -28111,9 +28916,10 @@ static int present_now(id<MTLTexture> src, uint64_t serial, double period, uint6
+@@ -28111,9 +28917,10 @@ static int present_now(id<MTLTexture> src, uint64_t serial, double period, uint6
      if (!layer.displaySyncEnabled) layer.displaySyncEnabled = YES;   // Windowed mode follows the display's vsync to prevent tearing
  #endif
      hdr_layer_update(src.pixelFormat);   // DM_HDR: the layer the window's route wants, and the screen's headroom
@@ -2070,7 +2079,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      uint64_t dt0 = now_ns();
      id<CAMetalDrawable> dr = supplied ? supplied : [layer nextDrawable];
      if (!supplied) g_drawable_ns += now_ns() - dt0;
-@@ -28390,6 +29196,17 @@ static struct timespec link_deadline(uint64_t ns);
+@@ -28390,6 +29197,17 @@ static struct timespec link_deadline(uint64_t ns);
      pthread_mutex_unlock(&g_link_mu);
      pthread_mutex_lock(&g_pq_mu);
      // Checked again: the queue lock was released to publish the tick, and rescue or a mode change can take the queue away from this callback in that interval.
@@ -2088,7 +2097,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      if (!g_dm_present_link || g_rescue_mode || atomic_load(&g_covered)) { fg_owe_clear_locked(); pthread_mutex_unlock(&g_pq_mu); return; }
      // Keep a multi-tick frame on screen until its hold ends, even if the next frame is already queued.
      const int hold = g_link_hold_until > 0 && tick_time < g_link_hold_until - 0.002;
-@@ -28497,6 +29314,8 @@ static struct timespec link_deadline(uint64_t ns);
+@@ -28497,6 +29315,8 @@ static struct timespec link_deadline(uint64_t ns);
      ext_wait(it.ev_val); snap_commit_wait(it.snap_v); sub_commit_wait(it.sub_v);
      uint64_t p0 = now_ns(), a0 = g_present_alloc_wait_ns;
      int gen = it.gen && it.gen_src && hold_ticks >= 2;
@@ -2097,7 +2106,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      @autoreleasepool {
          id<MTLTexture> show_src = nil;
          if (gen) {
-@@ -28510,7 +29329,10 @@ static struct timespec link_deadline(uint64_t ns);
+@@ -28510,7 +29330,10 @@ static struct timespec link_deadline(uint64_t ns);
          if (pin_ser && !pin_handed) mtl_tex_unpin(pin_ser);
      }
      g_link_latch_health.prev = submitted && latched_now;
@@ -2109,7 +2118,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      atomic_fetch_sub(&g_link_presenting, 1);
      link_slow_note(gen ? "a generated frame" : "a present", p0 - s0, now_ns() - p0, g_present_alloc_wait_ns - a0);
      if (gen) {
-@@ -28613,6 +29435,7 @@ static void *link_main(void *arg) {   // Display link thread: started when switc
+@@ -28613,6 +29436,7 @@ static void *link_main(void *arg) {   // Display link thread: started when switc
      link.preferredFrameLatency = link_latency(); MLOG("display link: frame latency %d (%s)", link_latency(), link_latency_why());
      link.delegate = delegate;
      if (atomic_load(&g_test_link_hold)) link.paused = YES;
@@ -2117,7 +2126,7 @@ index f08a1640cea7f47368b115d9fdb7b59623810652..c950010c8fbcaf7e32fabd5ec1700cb9
      [link addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
      pthread_mutex_lock(&g_pq_mu);
      g_link_rl = CFRunLoopGetCurrent(); g_link = link;
-@@ -28648,6 +29471,13 @@ static void link_sync(void) {   // Called every frame by the game's present thre
+@@ -28648,6 +29472,13 @@ static void link_sync(void) {   // Called every frame by the game's present thre
      }
      if (g_rescue_mode || cov) want = 0;
      if (!want) { g_link_probe_pending = 0; g_link_probe_at = 0; }

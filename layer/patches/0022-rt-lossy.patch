@@ -18,7 +18,7 @@ Check: make -C dm/gfx/tests GAME=<id> check_t_rt_lossy (Mac).
  create mode 100644 dm/gfx/tests/t_rt_lossy.m
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 524a94623ef0b72d144536829efe2030ecf2c0ca..4ee62a86f46f439e07aab9680aab7ad28982ba83 100644
+index a7f1ea057405736754c4cb3c1ccb7428029bb349..472ce24588a1574983c1962efc84690c9a460aac 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -5004,6 +5004,24 @@ static inline void tex_lsize(const tex_t *t, unsigned l, uint32_t *w, uint32_t *
