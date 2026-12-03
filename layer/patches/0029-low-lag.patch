@@ -22,7 +22,7 @@ The hooks: hle_nvn.c nvnQueuePresentTexture feeds it, nvn_mtl.m link_sync asks i
  10 files changed, 35 insertions(+), 2 deletions(-)
 
 diff --git a/dm/games/04008E001F098000/README.md b/dm/games/04008E001F098000/README.md
-index dfb822572074903089028f6a5dc7bc800245abc0..af8c7051cc4fb46a3c7516b529ae56712d5b49b8 100644
+index 56db82ef59faf7a93a2c6da2a910ffdeefa3206b..d2669661b683595bba5429acd1eba08d37fbba0c 100644
 --- a/dm/games/04008E001F098000/README.md
 +++ b/dm/games/04008E001F098000/README.md
 @@ -78,6 +78,7 @@ Raw-pointer discovery validation (2026-11-17, Apple M6, macOS 27.2): main `2925d
@@ -34,21 +34,21 @@ index dfb822572074903089028f6a5dc7bc800245abc0..af8c7051cc4fb46a3c7516b529ae5671
  - [A dump tool's `.listing` files in the game's folders](../../../docs/reference/packing.md#a-dump-tools-listing-files-in-the-games-folders)
  - [File calls on a mount in the SDK's own table](../../../docs/reference/services.md#file-calls-on-a-mount-in-the-sdks-own-table)
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 7e1663cdb4570f926b1230219197715f3cdc179c..b2616e9cccb3013d0d37c87dc706847acb78a083 100644
+index 4ccf93f6e29911afa786407c306a80568cf3b2ed..a21a3003b14059c2fb38b06b14eb0d80952249df 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -54,5 +54,6 @@ DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines
- DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
- DM_NVN_ENC_THREAD	toggle	-	1|DM_GAME_ENC_THREAD	gfxapi:nvn	Performance	Encode thread
+@@ -65,5 +65,6 @@ DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first st
+ DM_PSO_WARM_MAX	choice	0=No limit,3000=3000,6000=6000,12000=12000,20000=20000,30000=30000	0	gfxapi:nvn	Performance	Startup shader limit	Caps how many shaders prepare before the first frame, warming your device's list first and stopping early under memory pressure. Lower values save startup time and memory, with more shader compilation during play.
+ DM_NVN_ENC_THREAD	toggle	-	1	gfxapi:nvn	Performance	Encode thread
  DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	Hold frames when late
 +DM_LOW_LAG	toggle	-	1	gfxapi:nvn&platform:mac	Performance	Lower input lag	Shows each frame sooner while the game has frame time to spare.
  DM_MEMORY_GB	choice	auto=Automatic,8=8 GB,12=12 GB,16=16 GB,18=18 GB,24=24 GB,32=32 GB	auto	gfxapi:nvn	Performance	Memory	How much of the device's memory the game plans for. Lower than the device has: textures are let go sooner, with more room for other apps.
  DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
-index 14589b9649e98889897275b55cc0f136e44608a0..90f9ea7b3a4e0cfc61e601079c0215944ec10522 100644
+index 6c25979a822609b9b24a5f709f6864134a2612b8..94c2faf16171952f36d88c422e44bc8d6886bd42 100644
 --- a/dm/gfx/nvn/hle_nvn.c
 +++ b/dm/gfx/nvn/hle_nvn.c
-@@ -2225,6 +2225,7 @@ static int link_wait(const win_t *o, uint64_t timeout_ns);
+@@ -2363,6 +2363,7 @@ static int link_wait(const win_t *o, uint64_t timeout_ns);
  __attribute__((weak)) void dm_main_yield_stats(uint64_t *n, uint64_t *ns) { *n = 0; *ns = 0; }   // The host's hle_thread.c provides the ground truth; 0 in graphics unit tests
  __attribute__((weak)) uint32_t dm_guest_work_qos(unsigned *count) { if (count) *count = 0; return QOS_CLASS_UNSPECIFIED; }
  int mtl_probe_ramp_on(void);   // nvn_mtl.m: DM_FSTEP_PROBE_RAMP (default on; ab with DM_AB)
@@ -56,39 +56,39 @@ index 14589b9649e98889897275b55cc0f136e44608a0..90f9ea7b3a4e0cfc61e601079c021594
  __attribute__((weak)) void dm_yield_top(char *out, size_t n) { if (n) snprintf(out, n, "-"); }   // hle_thread.c: the threads that yielded most since the last call; none in graphics unit tests
  __attribute__((weak)) void dm_thread_cpu(char *out, size_t n, double secs) { (void)secs; if (n) snprintf(out, n, "-"); }   // hle_thread.c: guest-thread CPU by Switch priority band since the last call
  void mtl_res_stats(char *out, size_t n);
-@@ -3401,6 +3402,7 @@ NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
+@@ -3677,6 +3678,7 @@ NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
          else if (c == 30 && was > 30 && nvn_fstep_target(dm_fps_state) > 30) snprintf(why, sizeof why, " (40 fps not shown here: the line above)");
-         char kw[256] = ""; const char *kwhy; if (c) snprintf(kw, sizeof kw, ": hold at most %d %s, %s", fstep_kmax(c, &kwhy), fstep_t120() ? "ticks of 1/120 s" : "vsyncs", kwhy);   // the cap and why the hold may not rise above it, so a log shows both at once
+         char kw[256] = ""; const char *kwhy; if (c && (!dm_fps_variable || c != 60 || movie)) snprintf(kw, sizeof kw, ": hold at most %d %s, %s", fstep_kmax(c, &kwhy), fstep_t120() ? "ticks of 1/120 s" : "vsyncs", kwhy);
          LOG("[nvn] frame step cap %d → %d fps at present %llu%s%s", was, c, (unsigned long long)o->presents, why, kw); was = c; } }
 +    mtl_low_lag_tick(g_fs_start, present_itv(o)); if (!c) g_fs_start = g_fs_wait = 0;   // NXForge: nxforge/low_lag.h (without a frame step nothing else takes the frame's start)
      if (c) fstep_tick(o, c);
      dm_fps_lock_tick();   // after the frame step: at 120 fps the target follows the hold just decided
      static uint64_t prev_in, prev_out, prev_pass, prev_draw;
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 88946e9074a962032d5f5d923201b2df55420868..d1f08156eb56ee34aba0b5541c17c97c8ed2355b 100644
+index 950ce0005ddf6c706894c79c743aad68e7ee3a59..fb70d27c6e37d03019438d0321210003e9bdbe0d 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -211,6 +211,7 @@ static void ext_retire(NSArray *textures);
- int g_dm_present_link;   // Present pacing mode (runtime value of DM_PRESENT_LINK, modified directly during same-process alternating measurement): 0 = acquire the drawable itself; 1 = display link at 60 Hz; 2 = display link at 120 Hz, the game presents a frame every other display-link tick
- static int g_present_latency;   // DM_PRESENT_LATENCY: the display link's frame latency in a window and in fullscreen alike (0 = not set: link_latency picks it)
- static int g_present_link_env;   // Whether DM_PRESENT_LINK was set at startup
+@@ -240,6 +240,7 @@ static _Atomic int g_present_link_env;   // Whether DM_PRESENT_LINK was set at s
+ // Under g_pq_mu: the newest ticket the present queue has handed on: dropped, committed, or completed on the GPU. From then on the game may write the texture that present showed.
+ // That holds because only g_q4 reads a game texture, ahead of the game's later work: the present itself, a snapshot copy (snap_take), or with DM_PRESENT_QUEUE its copy (present_copy),
+ // committed before the display-link callback or the present's feedback moves this past it; the present on g_pq4 reads only the snapshot or copy
 +static int nxf_ll_trim_drop(uint64_t wait_ns);   // NXForge: nxforge/low_lag.inc
  static uint64_t g_pq_done;
  static uint64_t g_pq_read;
  static id<MTLResidencySet> g_res, g_snap_res;   // g_snap_res: the present snapshots' textures (snap_take)
-@@ -23719,9 +23720,10 @@ static int present_now(const tex_t *t, double period, uint64_t frame, uint64_t t
-     present_pipeline(layer.pixelFormat);   // Same as the original path: the first frame compiles the pipeline before taking the drawable
+@@ -29085,9 +29086,10 @@ static int present_now(id<MTLTexture> src_in, uint64_t serial, double period, ui
      if (g_grab_cb && g_fi_phase != FI_HELD) grab_present(src, crop, layer.drawableSize);   // Game picture needed by the whole-window screenshot (peek without the lock first; the real take locks inside the function)
-     if (atomic_load(&g_recorder_on) && g_fi_phase != FI_HELD) record_present(src, crop);   // the video recorder's frame (capture_mac.m)
+     if (atomic_load_explicit(&g_cap_pending, memory_order_acquire) && g_fi_phase != FI_HELD) grab_capture(src, crop);   // Clean native-resolution screenshot (dm_gfx_capture_next)
+     if (atomic_load(&g_recorder_on) && g_fi_phase != FI_HELD) record_present(src, crop);   // NXForge: the video recorder's frame (capture_mac.m)
 +    static uint64_t nxf_dr_wait; if (!supplied && nxf_ll_trim_drop(nxf_dr_wait)) { nxf_dr_wait = 0; return 0; }   // NXForge: nxforge/low_lag.h (the trim)
      uint64_t dt0 = now_ns();
      id<CAMetalDrawable> dr = supplied ? supplied : [layer nextDrawable];
 -    if (!supplied) g_drawable_ns += now_ns() - dt0;
 +    if (!supplied) g_drawable_ns += nxf_dr_wait = now_ns() - dt0;
      if (!dr) return 0;
-     int alloc_i = (int)(ticket % 3);
-     if (g_present_alloc_fence[alloc_i]) {
-@@ -24108,6 +24110,7 @@ static void *link_main(void *arg) {   // Display link thread: started when switc
+     int alloc_i = g_fg_owing ? 3 + (int)(g_fg_shown % 3) : (int)(ticket % 3);
+     if (!g_present_alloc4[alloc_i]) {   // frame generation's own three, at its first picture after a generated frame
+@@ -29617,6 +29619,7 @@ static void *link_main(void *arg) {   // Display link thread: started when switc
      g_link_started = 0;
      return NULL;
  }
@@ -96,19 +96,19 @@ index 88946e9074a962032d5f5d923201b2df55420868..d1f08156eb56ee34aba0b5541c17c97c
  static void link_sync(void) {   // Called every frame by the game's present thread: aligns the display link object's state to g_dm_present_link and the power-saving mode (can change at run time)
      static int applied;
      pthread_mutex_lock(&g_pq_mu);
-@@ -24141,6 +24144,7 @@ static void link_sync(void) {   // Called every frame by the game's present thre
-     static int vrr_was; int vrr = want == 1 && link_vrr_120();   // variable-refresh fullscreen that kept its mode: the 120 Hz link paces the 60 (link_vrr_120)
-     if (vrr != vrr_was) { vrr_was = vrr; MLOG("display link: %s (frame %llu)", vrr ? "120 Hz in fullscreen on a variable-refresh screen, a frame every other tick (DM_PRESENT_LINK=1 keeps 60 Hz)" : "60 Hz again (window, fixed-rate screen or another frame rate)", (unsigned long long)atomic_load(&g_cur_frame)); }
-     if (vrr) want = 2;
+@@ -29656,6 +29659,7 @@ static void link_sync(void) {   // Called every frame by the game's present thre
+     static int gvrr_was; int gvrr = !g_present_link_env && want == 1 && mtl_vrr_fps() > 0 && front_screen_max_fps() >= 120;
+     if (gvrr != gvrr_was) { gvrr_was = gvrr; MLOG("display link: %s (frame %llu)", gvrr ? "120 Hz for the game's VRR rate (DM_PRESENT_LINK=1 keeps 60 Hz)" : "60 Hz again (game VRR cleared or screen below 120 Hz)", (unsigned long long)atomic_load(&g_cur_frame)); }
+     if (gvrr) want = 2;
 +    if (want == 1 && nxf_low_lag_direct()) want = 0;   // NXForge: nxforge/low_lag.h (after the 30 Hz and 120 Hz choices, which keep their link)
      // The screen's rate changed (switched by front_screen_match, or another screen): the range again, virtual ticks or none. Taken only once the link object exists, so a change
      // while its thread starts (after link_main read the rate) is not lost
      static int hz_was; int hz = front_screen_max_fps(); CAMetalDisplayLink *lk = g_link;
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 71e5ba1b674877cfe6c2cbcaf81b58635c6b3399..1c7f810327d716dfa8031ae5dd66f3525fb239fa 100644
+index d70ca4159b337a5701b52b2b3766301d639e6916..125930ec66aa2aac9797bf03fe45f3a8ef6912bb 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -180,6 +180,8 @@ t_counter_clock: t_counter_clock.m ../../host/hle_os.c ../../host/dm.h $(MTL_T_D
+@@ -201,6 +201,8 @@ t_counter_clock: t_counter_clock.m ../../host/hle_os.c ../../host/dm.h $(MTL_T_D
  	clang $(CFLAGS) -fobjc-arc -o $@ t_counter_clock.m ../../host/hle_os.c $(filter-out ../nvn/hle_nvn.c,$(MTL_T_SRC)) $(FW)
  t_fstep: t_fstep.c ../nvn/nvn_fstep.h
  	clang -O1 -Wall -o $@ t_fstep.c
@@ -118,12 +118,12 @@ index 71e5ba1b674877cfe6c2cbcaf81b58635c6b3399..1c7f810327d716dfa8031ae5dd66f352
  	clang -O1 -Wall -o $@ t_thread_rt.c
  t_link_drain: t_link_drain.c ../nvn/nvn_link_drain.h ../nvn/nvn_link_latch.h
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index c0ac7faddbb475bbe7af51ef2cb582c22a12d9f5..f2b16ef68bee07ec9c1dadd4202ef9c21c6c7035 100644
+index 6299f100cc2b90f17028a9e1ff80b1cb2d6e72b1..840559cc1a46f2765f7ea3da8d3909f977f3bd50 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -78,7 +78,7 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -198,7 +198,7 @@ class LauncherSettingsTests(unittest.TestCase):
          self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
-         self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION'})
+         self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_VIEWPORT_CUSTOM', 'DM_VIEWPORT_SCALE', 'DM_VIEWPORT_X', 'DM_VIEWPORT_Y'})
          self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
 -        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_PRESENT_AA', 'DM_PRESENT_EDR', 'DM_PRESENT_EDR_STRENGTH', 'DM_PRESENT_INTERP', 'DM_PIXEL_ART', 'DM_MOUSE_CAMERA', 'DM_MOUSE_CAMERA_SPEED'})   # Mac-only Display mode, NVN texture filtering, and NXForge's present options (the Mac sidebar's too)
 +        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_PRESENT_AA', 'DM_PRESENT_EDR', 'DM_PRESENT_EDR_STRENGTH', 'DM_PRESENT_INTERP', 'DM_PIXEL_ART', 'DM_MOUSE_CAMERA', 'DM_MOUSE_CAMERA_SPEED', 'DM_LOW_LAG'})   # Mac-only Display mode, NVN texture filtering, and NXForge's present options (the Mac sidebar's too)
@@ -131,22 +131,22 @@ index c0ac7faddbb475bbe7af51ef2cb582c22a12d9f5..f2b16ef68bee07ec9c1dadd4202ef9c2
          self.assertNotIn('DM_NVN_ANISO', build('010014E00DB56000', 'gl', 'mac'))
          s = mac['DM_FULLSCREEN']
 diff --git a/docs/agents/symptoms.md b/docs/agents/symptoms.md
-index 0766a184f2a54854a5923c45e2068cfd629bd82a..7be08d226774b6a7c905cbfb8b67c29e9484d857 100644
+index ad87f4dfa484ebb1cde8f3f609fd0eb9224e3e23..1213befd10b85c2a1e4370c83eb25eabb95e552d 100644
 --- a/docs/agents/symptoms.md
 +++ b/docs/agents/symptoms.md
-@@ -800,6 +800,7 @@ One line per symptom in the [subsystem references](../reference/): what you see
- - the mouse pointer stayed on the picture of a Mac game, in a window and in fullscreen, until it was moved to a screen corner. → [The pointer stays on a Mac game](../reference/frame-rate.md#the-pointer-stays-on-a-mac-game)
+@@ -864,6 +864,7 @@ One line per symptom in the [subsystem references](../reference/): what you see
  - a Mac game in fullscreen holds 60 fps for 45 s to 3 minutes, then the same work takes about twice the GPU time (Tears of the Kingdom 10.5 → 19.7 ms) and the frame step falls to 30 fps. `powermetrics` shows the GPU at its lowest clock (338 MHz on an M4 Pro) while it is 72–98% busy, with thermal pressure nominal. Probes back to 60 fail, because the clock does not rise within a probe. `gamepolicyd` logs `Game mode enabled` and `Set DPS to 2`. → [macOS Game Mode holds the GPU at its lowest clock](../reference/frame-rate.md#macos-game-mode-holds-the-gpu-at-its-lowest-clock)
+ - on the Mac, in a window, a game that picks its own present interval drops from 60 to 30 fps in a heavy moment and stays there for tens of seconds, until a pause or a view of a wall, then snaps back to 60 and holds it. The `[nvn] timing` lines show the same draws a frame taking much longer on the GPU at 30 fps than at 60; no `[RED]` line, thermal state -1, `the game sets present interval 1 → 2`. → [A game's own 30 fps fallback held by the GPU clock its longer hold lowered](../reference/frame-rate.md#a-games-own-30-fps-fallback-held-by-the-gpu-clock-its-longer-hold-lowered)
  - a Mac game started with `DM_FULLSCREEN=1` from an app that is itself in fullscreen (the launcher's console mode) came up as a window. → [A game opened from a fullscreen app stays a window](../reference/frame-rate.md#a-game-opened-from-a-fullscreen-app-stays-a-window)
 +- input feels a few frames late on the Mac though the game holds 60. The log's `game enqueue to target display p50` is 66 to 82 ms in a window, and the per-frame rows (`DM_NVN_TSV`: `@pres_at_ms` − `@call_ms`) show the same in a window and 57 to 61 ms in fullscreen, with `@drawable_ms` at 16.6 there. → [A frame is on screen 60 to 80 ms after the game presents it (Mac)](../reference/frame-rate.md#a-frame-is-on-screen-60-to-80-ms-after-the-game-presents-it-mac)
  - on a ProMotion built-in screen, only in fullscreen, the frame step went 1 → 2 → 3 vsyncs on frames costing 0.1–0.6 vsyncs (`3 late frames; cost 0.32 vsyncs`) and the game presented 15 frames a second; a window, or the screen set to a fixed 60 Hz, did not do it. The `DM_NVN_TSV` rows show presents shown one 120 Hz refresh late (`@pres_at_ms` − `@link_target_ms` = 8.3 ms) with a skipped tick after each (`@link_gap_ms` 33 ms), and `@link_lead_ms` about 16 ms against about 50 ms in a window. → [Frame latency 2 for the display link in fullscreen](../reference/frame-rate.md#frame-latency-2-for-the-display-link-in-fullscreen)
  - in fullscreen on a MacBook Pro's ProMotion screen, a 60 fps game held 40 fps with its GPU at 10 ms a frame: frame times alternated 16.7 and 33.3 ms, and each `on-screen` line counted half its frames as held too long (`dropped 150` of 300, `discarded 0`). The same route in a window held 60.0 fps, and the title screen showed the same 40 fps in fullscreen. → [The 60 Hz link at 40 fps in fullscreen on a ProMotion screen](../reference/frame-rate.md#the-60-hz-link-at-40-fps-in-fullscreen-on-a-promotion-screen)
  - the game freezes for 0.5 s to half a minute, then carries on, at a moment the display link goes silent (a long frame, a screenshot, the window covered); `DM_NVN_TSV` shows `@wait_ms` growing frame by frame to seconds before it. → [The fallback pacer slept a lead the display link built up](../reference/frame-rate.md#the-fallback-pacer-slept-a-lead-the-display-link-built-up)
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 3f0c627c7d87c3df23f04526c706e38ff8f6044f..a7308f3ae2448165e06a5d8ebb15e1348d1b940e 100644
+index 16d2730bf93515944b34bd1d590cde14ac573d03..376d3fdfbf7a3bedfbcc12162608663ffee2909c 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -140,6 +140,8 @@ DM_LINK_VTICK	switch	`0` keeps the system's display-link rate on 144 or 165 Hz M
+@@ -151,6 +151,8 @@ DM_LINK_VTICK	switch	`0` keeps the system's display-link rate on 144 or 165 Hz M
  DM_LOADHASH	diagnostic	`=1` logs an address-independent SHA-256 per module after loading
  DM_LONGFRAME	diagnostic	`0` turns off the long-frame log (on by default), a line for a frame over 20 ms or with GPU time over 16.7 ms that is clearly above recent frames
  DM_MAC_COMPOSITED	switch	`auto` (default, Mac): sets `CAMetalLayer.opaque = NO` only in native fullscreen on a mirrored display to work around macOS Direct-to-Display purple-band flicker (`front_mac.m`, issue #1821); `1` forces non-opaque (WindowServer composited) on every display; `0` forces opaque
@@ -156,10 +156,10 @@ index 3f0c627c7d87c3df23f04526c706e38ff8f6044f..a7308f3ae2448165e06a5d8ebb15e134
  DM_MEMORY_GB	player	`auto` (default) or a number of GB: the device memory the host's rules plan for (the launcher's Memory): where the memory guard begins to let go, how many textures are made ahead
  DM_MEMSTAT	diagnostic	`=<tsv>` writes one line per second of memory accounting: footprint, Metal allocation and resident and charged memory by region class (guest, code, malloc, gpu, …); on iOS a relative path is under `Documents`, and `Documents/env.txt` can set it
 diff --git a/docs/reference/frame-rate.md b/docs/reference/frame-rate.md
-index fb13eaef77e05c5ba5db9c3659346e05a9fc7b95..3b71921d84acc63abcdd6c5141be18966fcea9d2 100644
+index 28be4c01c90aec2278795ecfb93ea8fd4a23b06e..6cd082bac382e4520e4f1ab331b0bc9597621f85 100644
 --- a/docs/reference/frame-rate.md
 +++ b/docs/reference/frame-rate.md
-@@ -609,6 +609,25 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
+@@ -726,6 +726,25 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
  - **Check:** the reporter confirmed that the deferred request entered fullscreen on its first attempt and stayed there, without a refusal. A harness of the startup callbacks checks both readiness orders, bounded refusal recovery, and cancellation before startup or a queued retry, plus later manual failures after successful startup.
  - **Not checked:** the revised lifecycle handling in a real game through the launcher's console mode; native refusal recovery (the reporter's deferred request succeeded without it).
  
@@ -186,11 +186,11 @@ index fb13eaef77e05c5ba5db9c3659346e05a9fc7b95..3b71921d84acc63abcdd6c5141be1896
  
  - **Symptom:** on a ProMotion built-in screen, only in fullscreen, the frame step went 1 → 2 → 3 vsyncs on frames costing 0.1–0.6 vsyncs (`3 late frames; cost 0.32 vsyncs`) and the game presented 15 frames a second; a window, or the screen set to a fixed 60 Hz, did not do it. The `DM_NVN_TSV` rows show presents shown one 120 Hz refresh late (`@pres_at_ms` − `@link_target_ms` = 8.3 ms) with a skipped tick after each (`@link_gap_ms` 33 ms), and `@link_lead_ms` about 16 ms against about 50 ms in a window.
 diff --git a/docs/settings.md b/docs/settings.md
-index 69713f876d8995fb065eb482e78928c2f7a89bc9..771db169b620a625cb0bcdd3e0148a3f1fea8b01 100644
+index 27fe85bbec5a44c030d33ba14f0e525fbbc4d349..20458f469290443f0bbd5bc5ad60416f525f77df 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -384,6 +384,7 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
- | Pipeline prebuild | `DM_PSO_PREBUILD` | `1`, `0` |
+@@ -433,6 +433,7 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
+ | Startup shader limit | `DM_PSO_WARM_MAX` | `0` no limit (default), or a positive row cap (launcher offers `3000` to `30000`) |
  | Encode thread | `DM_NVN_ENC_THREAD` | `1`, `0` |
  | Hold frames when late | `DM_FPS_HOLD` | `on`, `off` |
 +| Lower input lag (Mac) | `DM_LOW_LAG` | `1`, `0` |

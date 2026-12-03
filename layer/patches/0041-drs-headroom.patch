@@ -22,10 +22,10 @@ under Dynamic resolution on builds with the DRS_HEADROOM capability.
  6 files changed, 14 insertions(+)
 
 diff --git a/dm/games/0400486024DEC000/README.md b/dm/games/0400486024DEC000/README.md
-index 18deecbca16758a2cd1558dd21a6b5cd7bc0690a..9cd2f4e7c97c20d7ce67ce92010abead9043c4e6 100644
+index 7eded87f428e28998506f627bb010d603efb7dfb..ca7774c4b77b74524384a9c1d1c3353cbfaf2315 100644
 --- a/dm/games/0400486024DEC000/README.md
 +++ b/dm/games/0400486024DEC000/README.md
-@@ -125,6 +125,7 @@ From the same Kakariko save, walk into Hyrule Field and continue towards Castle
+@@ -129,6 +129,7 @@ From the same Kakariko save, walk into Hyrule Field and continue towards Castle
    - the threshold is the game's 83 (about 16.4 ms) at 60 fps. With the launcher's **Frame rate** at 30 (`DM_FPS_TARGET=30`) it scales by `60 / target` to 166 (about 32.8 ms), the GPU time a 30 fps frame has, so the resolution drops only when a frame would miss 30. On a MacBook Air M2 (10-core GPU, 16 GB, macOS 27.0, handheld 1440x810, MetalFX, 30 fps cap, scripted Kokiri Forest walk; [PR #1954](https://github.com/seedds/nxnative/pull/1954)), the game previously sat at its 854x480 floor; with the scaled threshold it stayed at level 0 (1440x810 in 100% of sampled frames, last load 134 < 166, frame p50 / p99 33.34 / 35.39 ms, 0.63% over 36 ms). Open: a heavy 30 fps scene that pushes load past 166 has not been measured yet;
    - down when the load has been over the threshold for 8 frames in a row, and that level is marked as not fitting;
    - up when the load fits and the level above was never measured, fitted when last measured, or was measured more than 600 frames ago (about 10 s at 60 fps, 20 s at 30).
@@ -34,7 +34,7 @@ index 18deecbca16758a2cd1558dd21a6b5cd7bc0690a..9cd2f4e7c97c20d7ce67ce92010abead
    Nothing is decided until a level has held 8 frames, since the load is read a few frames late. The 8 frames in a row keep a single slow frame, or the first frames at a new size, from rejecting a level that fits. An earlier version stepped down on 2 frames over and stopped at level 2 after one burst to 90 at level 1. A version that stepped up only when the load, scaled by the next level's pixel ratio, stayed under the threshold sat at the floor too: 70 × 1.3 is over 83. Result (M4 Pro, 2026-11-09, `kokiri-still`, the full library on chain a02f1e0dfdde): from the floor to full size, then mostly at 1536x864. The load there is about 83, the game's own threshold, so a sustained frame over moves it to level 1 (0.70) for about 10 s. 59.9 fps, all 1,800 frames held at one vsync, frame p99 16.89 ms, GPU p50 14.5 ms. Loads by level: 72 at the floor, 75 at level 6, 80 at level 2, 82 at level 1, 83 at full size.
  - Current: the launcher's **Render scale** (`DM_RENDER_SCALE`, 0.5 to 1.0, 1.0 by default) fixes the 3D views at that fraction of the game's own size and holds the dynamic resolution at its top level, as on Breath of the Wild and Tears of the Kingdom, with the game's own upscaler to the output. Two stubs in the view-size update (found by its fingerprint) multiply the scale the game computes and make the frame recompute the sizes whenever `[x20+0xe5c]` differs from the last scaled value; the level stub returns level 0 under a scale below 1.0 ([`patches.py`](patches.py), render scale; [PR #1903](https://github.com/seedds/nxnative/pull/1903)). Measured on an M4 Pro (20-core GPU, 2026-11-09, `kokiri-deck`, docked, two runs each, main `d8b2b64a1`, taken at graphics scale tier 1 where the top 3D size was 1536x864; the engine's own rounding gave 1171x659 at 0.75 and 781x439 at 0.5):
 diff --git a/dm/games/0400486024DEC000/patches.py b/dm/games/0400486024DEC000/patches.py
-index 102b5fa5796c17646418ac3c37ebcb7b15f088a7..bb7821a242ea235e1c9f245f1bcca318bf3da139 100644
+index 7697cd1e6291bad3a9b15e3740e148ba18ee4ec9..1077dc0accbae8dc0256087a047f82057fdfd86f 100644
 --- a/dm/games/0400486024DEC000/patches.py
 +++ b/dm/games/0400486024DEC000/patches.py
 @@ -215,6 +215,7 @@ drs_controller = (   # drs_stub.s, assembled with clang; x0 the controller, x16
@@ -45,7 +45,7 @@ index 102b5fa5796c17646418ac3c37ebcb7b15f088a7..bb7821a242ea235e1c9f245f1bcca318
      0xbd400800, 0xb9417402, 0xb941a003, 0x7100005f, 0x1a9fa042, 0x528001e9, 0x6b09005f, 0x1a89d042,   # load, level (0..15), count
      0xb9420204, 0x11000484, 0xb9020204, 0xb9420605, 0xb9420a06, 0x6b0200bf, 0x1a8617e6, 0xb9020602,   # calls + 1; calls at this level
      0xb9020a06,
-@@ -529,6 +530,7 @@ def dynamic_resolution(ctx):
+@@ -538,6 +539,7 @@ def dynamic_resolution(ctx):
             'dynamic resolution level: 0 (full resolution), or with state +0x40 (DM_DYNAMIC_RESOLUTION) a climb on the load measured at each level')
      fs_put(site, [B(site, start)], why)
      ctx.capabilities.add('DYNAMIC_RESOLUTION')
@@ -54,22 +54,22 @@ index 102b5fa5796c17646418ac3c37ebcb7b15f088a7..bb7821a242ea235e1c9f245f1bcca318
  
  # Render scale (DM_RENDER_SCALE, state +0x10, dm/host/loader.c): the 3D views at that fraction of the game's own size, the dynamic resolution held at its top level (as Tears of the
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index b2616e9cccb3013d0d37c87dc706847acb78a083..be62eabe5d7f2b150daaa3638c42c36875a0beeb 100644
+index a21a3003b14059c2fb38b06b14eb0d80952249df..94d5903cb785d45a18153b886953ca914ea4ab93 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -17,6 +17,7 @@
- #             level=basic  a setting a front end shows first;  needs=<VAR>=<value>  a sub-setting, drawn only while the row that sets <VAR> has that value
- DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120 fps?DM_GAME_FPS_MAX==120	DM_GAME_FPS_TARGET	DM_GAME_FPS_TARGET!=0	Game	Frame rate		level=basic
+@@ -21,6 +21,7 @@ DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120
+ DM_VARIABLE_STEP	toggle	-	0	fixups:FRAME_STEP_VARIABLE	Game	Variable frame rate	Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.	needs=DM_FPS_TARGET=60
+ DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	Frame generation	Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.	needs=DM_FPS_TARGET=30
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 +DM_DRS_HEADROOM	choice	0=None,5=Some,10=More,20=Most	0	fixups:DRS_HEADROOM	Game	Resolution headroom	With Dynamic resolution on, keeps some of each frame free so a heavier moment does not drop the game to 30 fps (it settles one or two levels lower).	needs=DM_DYNAMIC_RESOLUTION=1
  DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
- DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off|metalfx	always	Game	Upscaling	Uses more GPU time and can increase heat.
+ DM_DISPLAY_RES	choice	auto=Automatic,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV resolution	Higher renders more pixels: slower and warmer.	needs=DM_OPMODE=1
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index b255060e79bd51fd7b82ef7205877d15cc95c9e9..561c7aaf01e7694f9de78702fa0d79294f6b2755 100644
+index e60e8f41a0a032ef6a9045b4431ae9cc652e34d7..79bc548ec18d818bce527969ca7d30803c1380fb 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -518,6 +518,11 @@ void dm_fps_state_apply(void) {
+@@ -648,6 +648,11 @@ void dm_fps_state_apply(void) {
      const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
      if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
      memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
@@ -82,22 +82,22 @@ index b255060e79bd51fd7b82ef7205877d15cc95c9e9..561c7aaf01e7694f9de78702fa0d7929
      { const char *hr = getenv("DM_HEAP_RETRY"); if (hr && !strcmp(hr, "0")) { uint32_t off = 1; memcpy(dm_fps_state + 0x17c, &off, 4); LOG("%s: full model heap retry off (DM_HEAP_RETRY=0)", g_fps_mod); } }
      // Foliage (Ocarina of Time's patches.py foliage, from TVPort 8609a1cb), u32 at +0x300: DM_FOLIAGE=off makes the game's foliage module skip its grass and ground cover (its own
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index 2b1766cc9acbeb9b2d318e83d5e1a1cc74f1c6d7..eb2f7bcec1098ec02dcbf3609ac7f14bc3e14a63 100644
+index 5708e6b3a9439531f367dff8838af8086995a377..bb0aacb78f6ec50e1429e4b9ed5dd8f090ae97cc 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -43,6 +43,7 @@ DM_DETCLOCK	switch	`=<step ns>`: from the first present on, the guest clock adva
- DM_DETCLOCK_PACE	switch	`=1` with `DM_DETCLOCK`: each frame takes at least one clock step of wall time, so background loading keeps up with the fixed clock (used by the screenshot gate)
+@@ -46,6 +46,7 @@ DM_DETCLOCK_PACE	switch	`=1` with `DM_DETCLOCK`: each frame takes at least one c
  DM_DISPLAY_NAME	switch	Overrides the iOS app's name in `build_ipa.sh` (default the game name in the base NSP's control data)
+ DM_DISPLAY_RES	player	The docked TV resolution tier reported to Switch 2 games (`vi::QueryDisplayBufferMaxResolution` and Switch 2 `vi::ListDisplays`, `hle_vi.c`): `720`, `1080`, `1440` or `2160` (all 16:9); `auto` (default) uses the largest tier the display holds. Handheld stays 1080p. The launcher's TV resolution
  DM_DYNAMIC_RESOLUTION	player	`1` lets the game's own dynamic resolution run, `0` (default) keeps full resolution; only on the builds that declare the DYNAMIC_RESOLUTION capability: NieR:Automata 1.0.3 (its patches.py; scales between 70 and 100 %, `hle_fpslock.c` `k_nier_dr`) and Ocarina of Time (its frame step stub of the level function, state page +0x40: on, it steps one level at a time on the measured load, as the game's own extrapolation from pixel count kept it at its lowest level on Apple GPUs). The launcher's Dynamic resolution
 +DM_DRS_HEADROOM	player	`0` to `30` (percent; `0` or unset keeps the game's threshold): with `DM_DYNAMIC_RESOLUTION=1`, the share of the frame the climb keeps free (Ocarina of Time: its patches.py level stub reads the float at state +0x44, the DRS_HEADROOM capability; NXForge)
  DM_EMBED_TAG	path	Set by the iOS app of a game of several programs: the tag of the running program's embedded sections (`p<N>`, `gen_embed.py --tag`)
  DM_ENTITLEMENTS	path	`=<plist>` gives a prepared Xcode project another entitlements file instead of the Increased Memory Limit one, and the ad-hoc signature of the unsigned IPA's executable carries them; relative paths start at the caller's directory; empty means no entitlements
  DM_ENV_FILE	path	`=<file>` makes `build_ipa.sh` bake its `KEY=VALUE` lines into the app as `dm/env.txt`, applied at boot; `Documents/env.txt` overrides them
 diff --git a/docs/settings.md b/docs/settings.md
-index 8e34addc30ea347b0b8b2d8c677ef7a3d58bb145..88cc2bcd32ea3ff1e247e2f41672497724ef6f68 100644
+index 8af67cd333d5fceada22609f27bfb6f7b137d93d..bcebfd0590f96571d10daeb697eeb46743a60ac3 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -34,6 +34,10 @@ Ocarina of Time also offers **40 fps**, on the iPhone and the Mac. Each frame st
+@@ -44,6 +44,10 @@ Offered with **30 fps**, for games drawn with NVN. The game draws 30 frames a se
  
  Off, the default, keeps the 3D picture at full size. On lets the game lower its resolution when frames run heavy and raise it again when they fit, as on the Switch: steadier frame rate, at times a softer picture. Only games whose resolution control the app can hold offer it (NieR:Automata, Ocarina of Time).
  

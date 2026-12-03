@@ -9,10 +9,10 @@ Subject: fx-min-scale: MetalFX only where it enlarges the picture by 1.4x or
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index d1f08156eb56ee34aba0b5541c17c97c8ed2355b..11ce6c10e5282ed2344f5aa4ec4e0db158efbcaf 100644
+index fb70d27c6e37d03019438d0321210003e9bdbe0d..619d997cce0f3921fce54ed8abc3e71c367bab73 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -23195,9 +23195,10 @@ static id<MTLTexture> aa_encode(fx_state *fx, id<MTL4CommandBuffer> cb, id<MTLTe
+@@ -28447,9 +28447,10 @@ static id<MTLTexture> aa_encode(fx_state *fx, id<MTL4CommandBuffer> cb, id<MTLTe
      return fx->aa;
  }
  // MetalFX scales the content (cw x ch) to its rectangle on the canvas (vp) when the rectangle is at least as large in both directions and larger in one

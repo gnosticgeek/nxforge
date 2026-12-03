@@ -12,7 +12,7 @@ Update 1.6.9 (v524288), SDK 14.3.1. Aquiris' arcade racer on Unreal Engine 4, wi
 
 ## Boot
 
-- **Resolved: SIGSEGV at `main+0x14f71dc`, address 0, 0.8 s after boot.** The game's default online service is Epic Online Services, whose SDK (`rom:/nro/EOSSDK-Switch-Shipping.nro`) the host never loads ([Online SDKs in NROs are never loaded](../../../docs/reference/services.md#online-sdks-in-nros-are-never-loaded)). Unreal's `FOnlineSubsystemModule::LoadDefaultSubsystem` then falls back to `NULL`, which this game does not ship, so `IOnlineSubsystem::Get()` stays null and the game's own code calls through it unchecked (17 sites in `main`). The cut at `main+0x1195798` points the fallback's name at `Switch` (the UTF-16 tail of a string in `ro`): the game gets Unreal's Switch online subsystem, which it ships and which plays offline.
+- **Resolved: SIGSEGV at `main+0x14f71dc`, address 0, 0.8 s after boot.** The game's default online service is Epic Online Services, whose SDK (`rom:/nro/EOSSDK-Switch-Shipping.nro`) the host never loads ([Online SDKs in NROs are never loaded](../../../docs/reference/services.md#online-sdks-in-nros)). Unreal's `FOnlineSubsystemModule::LoadDefaultSubsystem` then falls back to `NULL`, which this game does not ship, so `IOnlineSubsystem::Get()` stays null and the game's own code calls through it unchecked (17 sites in `main`). The cut at `main+0x1195798` points the fallback's name at `Switch` (the UTF-16 tail of a string in `ro`): the game gets Unreal's Switch online subsystem, which it ships and which plays offline.
 - **Resolved: the survey stopped with `AssertionError: no MOD0`** on an exFAT drive: the `._name.nro` files macOS writes beside each NRO there (engine patch 0039 skips them).
 
 ## Rendering

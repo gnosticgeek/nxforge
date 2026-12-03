@@ -15,7 +15,7 @@ Subject: no-settings-window: NXForge's game apps start straight into the game;
  7 files changed, 37 insertions(+), 44 deletions(-)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index fe3aba6b606427c3790c1df91a05faed010a90f3..0086fcbd042704e465feaeb7cf108fca84f4a26a 100644
+index 5d99ebd86cb4378637501666333cc2da8a92160c..f4ea8f34584786724daf790dd13454b1edd60c8d 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -11,9 +11,10 @@
@@ -32,7 +32,7 @@ index fe3aba6b606427c3790c1df91a05faed010a90f3..0086fcbd042704e465feaeb7cf108fca
  #include <CoreFoundation/CoreFoundation.h>
  #include <copyfile.h>
  #include <ctype.h>
-@@ -39,7 +40,7 @@
+@@ -41,7 +42,7 @@
  extern char **environ;
  void dm_mac_record_launch_keys(void);   // Launcher.swift: records settings from dm/launcher.json already set in the launch environment into DM_ENV_LAUNCH_KEYS
  int dm_mac_launcher(int show_window);   // Launcher.swift: 1 = start the game (resolved settings in the environment), 0 = the player quit
@@ -41,7 +41,7 @@ index fe3aba6b606427c3790c1df91a05faed010a90f3..0086fcbd042704e465feaeb7cf108fca
  void dm_prewarm_upload_schedule(void);
  int dm_mac_microphone_consent(void);
  static pid_t g_child;
-@@ -159,7 +160,7 @@ static void env_file(const char *path) {   // KEY=VALUE lines, # starts a commen
+@@ -166,7 +167,7 @@ static void env_file(const char *path) {   // KEY=VALUE lines, # starts a commen
      fclose(f);
  }
  
@@ -50,18 +50,18 @@ index fe3aba6b606427c3790c1df91a05faed010a90f3..0086fcbd042704e465feaeb7cf108fca
  // settings are resolved again as a launch without the window resolves them (Launcher.swift dm_mac_launcher(0): saved choices, else launcher.json's defaults; what the launch
  // environment or an env file set stays), so a restart applies them as a new launch would
  static void restart_choices(void) {
-@@ -168,8 +169,8 @@ static void restart_choices(void) {
+@@ -175,8 +176,8 @@ static void restart_choices(void) {
      dm_mac_launcher(0);
  }
  
--// Cloud saves: the folder chosen in the settings window (Launcher.swift CloudSavesSection, cloudSaves.folder in the app's preferences) becomes DM_SAVE_SYNC
+-// Cloud saves: the folder chosen in the settings window (Launcher.swift CloudSavesRow, cloudSaves.folder in the app's preferences) becomes DM_SAVE_SYNC
 -// (dm/host/save_sync.h), with or without the window; a DM_SAVE_SYNC the launch environment or an env file set wins. A front end may write the key too (docs/frontends.md, The cloud saves folder)
 +// Cloud saves: the folder NXForge.app's Cloud saves switch chose (cloudSaves.folder in the app's preferences) becomes DM_SAVE_SYNC
 +// (dm/host/save_sync.h); a DM_SAVE_SYNC the launch environment or an env file set wins. A front end may write the key too (docs/frontends.md, The cloud saves folder)
  static void cloud_saves_folder(void) {
      CFStringRef domain = CFBundleGetIdentifier(CFBundleGetMainBundle());
      if (getenv("DM_SAVE_SYNC") || !domain) return;
-@@ -266,13 +267,11 @@ int main(int argc, char **argv) {
+@@ -283,13 +284,11 @@ int main(int argc, char **argv) {
      } else unsetenv("DM_GAME_FOLDER");
      if (!getenv("DM_SAVE")) mkdirs(save);
      fprintf(stderr, "launcher: save %s\n", getenv("DM_SAVE") ?: save);
@@ -81,7 +81,7 @@ index fe3aba6b606427c3790c1df91a05faed010a90f3..0086fcbd042704e465feaeb7cf108fca
      cloud_saves_folder();
      microphone_at_launch();
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index b430e84fffce81ba8714494d62511b6930dc116f..2b69bf3dc8b08c7a097925a615d190ffc8117e0d 100755
+index 9453e5c44133023d16c07116079097c4515a3b9e..2d7e51cb57ce6d5adb04e09f09797230c2c4d973 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
 @@ -1,10 +1,10 @@
@@ -98,8 +98,8 @@ index b430e84fffce81ba8714494d62511b6930dc116f..2b69bf3dc8b08c7a097925a615d190ff
  # plus AppIcon.icns from the game's icon (sips, iconutil) and the Info.plist keys the launcher reads (DMTitleID, DMRomfsMarker, DMLanguage).
  # romfs.img, msl, aoc and pso are links into the signed data bundles in Contents/PlugIns that hold them (see Data bundles below), so that a pack which changes only the host signs in a second.
  # The large folders are APFS clones (cp -c) when the app is on the same APFS volume as the build, so they take no space; plain copies otherwise.
-@@ -92,12 +92,12 @@ def min_os(host):   # the host's deployment target (LC_BUILD_VERSION minos): the
-     return m.group(1) if m else '14.0'
+@@ -99,12 +99,12 @@ def launcher_sources():   # units the launcher compiles, and the headers those u
+             host / 'session_events.c', host / 'session_events.h', host / 'lan_discovery.m', host / 'dm_lan_peers.h', host / 'net_socket.h']
  
  
 -def swift_sources():   # the settings window, with shared settings and services
@@ -109,12 +109,12 @@ index b430e84fffce81ba8714494d62511b6930dc116f..2b69bf3dc8b08c7a097925a615d190ff
 +    return [HERE / 'Launcher.swift', *(ios / name for name in ('LauncherSettings.swift', 'LauncherRow.swift', 'SaveSyncReport.swift', 'PrewarmUpload.swift')), HERE / 'nxforge/launcher_save_check.swift']
  
  
--def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main and the host's cloud-save code (its send after the host exits), linked by swiftc with the settings window (no Swift main: -parse-as-library)
-+def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main and the host's cloud-save code (its send after the host exits), linked by swiftc with the Swift sources (no Swift main: -parse-as-library)
+-def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main, the host's cloud-save / session-event code and LAN discovery, linked by swiftc with the settings window (no Swift main: -parse-as-library)
++def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main, the host's cloud-save / session-event code and LAN discovery, linked by swiftc with the Swift sources (no Swift main: -parse-as-library)
+     units = [src for src in launcher_sources() if src.suffix in ('.c', '.m')]
      with tempfile.TemporaryDirectory(dir=out.parents[3]) as t:
-         objs = [Path(t) / 'launcher.o', Path(t) / 'save_sync.o', Path(t) / 'save_sync_apple.o']
-         for obj, src in zip(objs, (HERE / 'launcher.c', HERE.parent / 'host/save_sync.c', HERE.parent / 'host/save_sync_apple.m')):
-@@ -640,9 +640,9 @@ def parse(argv):
+         objs = [Path(t) / f'{src.stem}.o' for src in units]
+@@ -663,9 +663,9 @@ def parse(argv):
      ap.add_argument('--env-file', help='environment switches baked in (Resources/dm/env.txt)')
      ap.add_argument('--settings', help='the game\'s launcher settings (dm/games/settings.py output; Resources/dm/launcher.json, which the Mac front end reads)')
      ap.add_argument('--title-id', required=True); ap.add_argument('--name', required=True)
@@ -128,19 +128,19 @@ index b430e84fffce81ba8714494d62511b6930dc116f..2b69bf3dc8b08c7a097925a615d190ff
      ap.add_argument('--icon', help='the game icon (icon.jpg from the control data)')
      ap.add_argument('--sign', default='-', help='codesign identity (default: - = ad-hoc)')
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 37f47aa0cd7b96bb61023df603417ada11d92796..27f4aa86938875a4ed5b572cbd7624e7c11d6d9d 100644
+index ff7acac88c21d5b2c1f0cc456a6ea9e81f6e1b66..0834fdf5e65144fcfe392f66ac65a09c887b9c00 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -141,7 +141,7 @@ class PackReuse(unittest.TestCase):
+@@ -186,7 +186,7 @@ class PackReuse(unittest.TestCase):
              'env.txt': b'DM_TEST=1', 'split.tsv': b'split', 'icon.jpg': b'jpeg', 'source/launcher.c': b'launcher',
-             'host/romfs_image.h': b'validator', 'host/save_sync.c': b'sync', 'host/save_sync.h': b'sync api', 'host/save_sync_apple.m': b'apple sync', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols',
+             'host/romfs_image.h': b'validator', 'host/save_sync.c': b'sync', 'host/save_sync.h': b'sync api', 'host/save_sync_apple.m': b'apple sync', 'host/session_events.c': b'events', 'host/session_events.h': b'events api', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols',
              'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows', 'ios/Sources/SaveSyncReport.swift': b'report',
 -            'ios/Sources/PrewarmUpload.swift': b'upload', 'source/nxforge/launcher_window.swift': b'nxf', 'source/nxforge/launcher_slots.inc': b'slots',
 +            'ios/Sources/PrewarmUpload.swift': b'upload', 'source/nxforge/launcher_save_check.swift': b'nxf', 'source/nxforge/launcher_slots.inc': b'slots',
          }
          for n in pack_app.TABLES: files['profile/' + n] = n.encode()
          for n, content in files.items(): (t / n).write_bytes(content)
-@@ -239,7 +239,7 @@ class PackReuse(unittest.TestCase):
+@@ -321,7 +321,7 @@ class PackReuse(unittest.TestCase):
          names = ['dmhost', 'patched/main.patched.bin', 'patched/main.fixups.tsv', 'patched/main.gates.tsv', 'patched/main.cuts.tsv',
                   'patched/main.obs.tsv', 'patched/nro.tsv', 'msl/k.metallib', 'msl/k.json', 'msl/inputs.tsv', 'font/nintendo_ext.ttf',
                   'pso/gpu.mtl4a', 'pso/prebuilt.tsv', 'pso/rest_pairs.tsv', 'pso/archive.tsv', 'pso/gpu-prewarm-00.mtl4a', 'pso/gpu-prewarm-00.keys', 'pso/prewarm.tsv', 'env.txt', 'icon.jpg', 'source/launcher.c',
@@ -149,16 +149,16 @@ index 37f47aa0cd7b96bb61023df603417ada11d92796..27f4aa86938875a4ed5b572cbd7624e7
                   'host/save_sync.c', 'host/save_sync.h', 'host/save_sync_apple.m']   # the cloud-save code the launcher links (its send after the host exits)
          names += ['profile/' + n for n in pack_app.TABLES]
          for name in names:
-@@ -304,7 +304,7 @@ class PackReuse(unittest.TestCase):
-         self.assertIn('-fobjc-arc', sync_apple)
-         self.assertIn(sync_apple[sync_apple.index('-o') + 1], s)   # save_sync_apple.m's object: NSFileCoordinator wrapper shared with host/iOS
+@@ -388,7 +388,7 @@ class PackReuse(unittest.TestCase):
+         events = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('session_events.c'))
+         self.assertIn(events[events.index('-o') + 1], s)   # session_events.c's object: pre-spawn boot_failed events under DM_EVENTS
          self.assertEqual([Path(x).name for x in s if x.endswith('.swift')], [
 -            'Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'SaveSyncReport.swift', 'PrewarmUpload.swift', 'launcher_window.swift',
 +            'Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'SaveSyncReport.swift', 'PrewarmUpload.swift', 'launcher_save_check.swift',
          ])
  
      def test_selected_file_modes_and_file_additions_and_removals_invalidate(self):
-@@ -570,7 +570,7 @@ class PackReuse(unittest.TestCase):
+@@ -659,7 +659,7 @@ class PackReuse(unittest.TestCase):
      def test_missing_selected_inputs_fail_before_reuse_or_partial_creation(self):
          self.pack()
          for name in ('dmhost', 'patched/main.fixups.tsv', 'msl/k.metallib', 'romfs/marker', 'pso/prebuilt.tsv', 'env.txt', 'icon.jpg',
@@ -167,7 +167,7 @@ index 37f47aa0cd7b96bb61023df603417ada11d92796..27f4aa86938875a4ed5b572cbd7624e7
              with self.subTest(name=name):
                  p = self.tmp / name; hidden = p.with_name(p.name + '.hidden'); p.rename(hidden)
                  try:
-@@ -744,7 +744,7 @@ class App(unittest.TestCase):
+@@ -838,7 +838,7 @@ class App(unittest.TestCase):
  
      def launch(self, wait=False, app=None, args=(), **env):
          home = self.tmp / 'home'
@@ -177,19 +177,19 @@ index 37f47aa0cd7b96bb61023df603417ada11d92796..27f4aa86938875a4ed5b572cbd7624e7
          return subprocess.Popen([(app or self.app) / 'Contents/MacOS/nxnative', *args], env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
  
 diff --git a/docs/development.md b/docs/development.md
-index 0e7c74ded91ecd98f3fa26aeb008c1727485343e..622f00b08525ebff3fbee86ddfd18688d56f6c1a 100644
+index 39170c35e2defa152dbf058afb31006bc95da645..d86d0874e50bac3584ef55ce2fdc458c739d58dc 100644
 --- a/docs/development.md
 +++ b/docs/development.md
-@@ -618,7 +618,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
+@@ -636,7 +636,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
  ```
  <game name>.app/Contents/
-   Info.plist                 name, version, bundle ID, the profile's app_category, LSSupportsGameMode false (reference/frame-rate.md); NSBluetoothAlwaysUsageDescription for Switch 2 controllers (reference/services.md); DMTitleID, DMRomfsMarker, DMLanguage and DMModuleFiles for the launcher
+   Info.plist                 name, version, bundle ID, the profile's app_category, LSSupportsGameMode false (reference/frame-rate.md); NSBluetoothAlwaysUsageDescription for Switch 2 controllers (settings.md, reference/services.md); NSLocalNetworkUsageDescription and NSBonjourServices (_http._tcp) for LAN play (settings.md); DMTitleID, DMRomfsMarker, DMLanguage and DMModuleFiles for the launcher
 -  MacOS/nxnative             the launcher (dm/mac/launcher.c, linked by pack_app.py with swiftc and its settings window: dm/mac/Launcher.swift, LauncherSettings.swift and LauncherRow.swift)
 +  MacOS/nxnative             the launcher (dm/mac/launcher.c, linked by pack_app.py with swiftc and the cloud save check: dm/mac/nxforge/launcher_save_check.swift with Launcher.swift's SaveCheck; no settings window)
    MacOS/dmhost               the Mac host built for the profile
    Resources/romfs.img        the packed version's RomFS image (a link into PlugIns/GameData.bundle, below)
    Resources/msl/b-<chain>.img   the Mac shader libraries, reflection JSON and runtime TSV tables, as one file (vk/ or gl/ for a Vulkan or GL game; Resources/msl links into ShaderLibraries.bundle)
-@@ -639,7 +639,7 @@ The shader folder includes only `.metallib`, `.json` (except `_b_build.json`) an
+@@ -657,7 +657,7 @@ The shader folder includes only `.metallib`, `.json` (except `_b_build.json`) an
  
  The packer records the rewritten module files and their tables in `DMModuleFiles`, and rejects a module without its fixups table. Before starting the host, the launcher checks that every recorded file is readable and is a regular file, so losing a binary and its table together still produces the missing-data alert. The alert passes the game name and message as AppleScript arguments, preserving quotes and backslashes in game names.
  
@@ -199,12 +199,12 @@ index 0e7c74ded91ecd98f3fa26aeb008c1727485343e..622f00b08525ebff3fbee86ddfd18688
  Why the host is a child process: macOS privacy checks (TCC) cover files on removable volumes. A launcher that hands its process over to the host, such as a shell script that `exec`s `dmhost`, got EPERM on every open on the external drive, with no prompt. That happened with ad-hoc and Developer ID signatures alike, and after `tccutil reset`. A compiled launcher as `CFBundleExecutable` that `posix_spawn`s `dmhost`, which sits beside it in `Contents/MacOS`, can read those files. An app that sits on the game drive needs this, and so does an env file that points at files there.
  
 diff --git a/docs/frontends.md b/docs/frontends.md
-index ff6aa38bcd2eb04d7c941e2abd07cc3baf905799..4ecbee426e47ee5658589523aace4a753c6c559d 100644
+index 4edd5602c1d4f522016c8311e6246eb7fcaedf4a..982edeecc6d314d2595749c7301333ae64e01183 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
-@@ -57,7 +57,7 @@ A built app carries the settings its game supports, as the iPhone app's settings
+@@ -58,7 +58,7 @@ A built app carries the settings its game supports, as the iPhone app's settings
  
- **A Mac app** is started like any app, or by running its `Contents/MacOS/nxnative` with the chosen settings in its environment (`DM_FPS_TARGET=30`, …). The launcher there runs the host as a child, forwards SIGTERM, SIGINT and SIGHUP to it and exits with its exit code: 0 for a quit (⌘Q, the Home prompt, closing the window), 70 after the alert that macOS stopped running the game's GPU work ([A GPU whose access macOS revoked stops the game](reference/rendering.md#a-gpu-whose-access-macos-revoked-stops-the-game)), 134 for an abort. A variable already in the environment wins; then come `~/Library/Application Support/nxnative/<title ID>/env.txt` and the bundle's `dm/env.txt`, one `KEY=VALUE` per line ([A Mac app](development.md#a-mac-app)). The save is in `save/` in that Application Support folder; screenshots exported through `nn::album::SaveScreenshot` go to `~/Pictures/nxnative/<title ID>/` as PNG files (`DM_ALBUM_DIR` overrides the folder, created on first save); the log is `~/Library/Logs/nxnative/<title ID>.log`, the previous run's `<title ID>.prev.log`. The title ID is `DMTitleID` in the app's `Info.plist`.
+ **A Mac app** is started like any app, or by running its `Contents/MacOS/nxnative` with the chosen settings in its environment (`DM_FPS_TARGET=30`, …). The launcher there runs the host as a child, forwards SIGTERM, SIGINT and SIGHUP to it and exits with its exit code: 0 for a quit (⌘Q, the Home prompt, closing the window), 70 after the alert that macOS stopped running the game's GPU work ([A GPU whose access macOS revoked stops the game](reference/rendering.md#a-gpu-whose-access-macos-revoked-stops-the-game)), 134 for an abort. A variable already in the environment wins; then come `~/Library/Application Support/nxnative/<title ID>/env.txt` and the bundle's `dm/env.txt`, one `KEY=VALUE` per line ([A Mac app](development.md#a-mac-app)). The save is in `save/` in that Application Support folder; screenshots (exported through `nn::album::SaveScreenshot` or taken via Capture / ⌘⇧S) go to `~/Pictures/nxnative/<title ID>/` as PNG files (`DM_ALBUM_DIR` overrides the folder, created on first save); the log is `~/Library/Logs/nxnative/<title ID>.log`, the previous run's `<title ID>.prev.log`. The title ID is `DMTitleID` in the app's `Info.plist`.
  
 -A Mac app shows its own settings window before the game, drawn from its `launcher.json` and keeping its choices in the same store ([Saved choices](#saved-choices), [The Mac settings window](settings.md#the-mac-settings-window)). It shows a variable the launch environment or an `env.txt` sets as fixed. A front end that draws the settings itself starts the app with `DM_LAUNCHER=0` in its environment (or `--no-launcher` on its command line) to skip the window. The saved choices still apply, so a front end that writes them gets the same game as the window would.
 +An NXForge Mac app has no settings window of its own: it starts straight into the game with the saved choices, which NXForge.app (or any front end) writes from its `launcher.json` ([Saved choices](#saved-choices), [The Mac settings window](settings.md#the-mac-settings-window)). A variable the launch environment or an `env.txt` sets is fixed for that run. `--no-launcher` on its command line, which older builds needed to skip their window, is accepted and changes nothing; `DM_LAUNCHER=0` also skips the cloud save check.
@@ -212,10 +212,10 @@ index ff6aa38bcd2eb04d7c941e2abd07cc3baf905799..4ecbee426e47ee5658589523aace4a75
  A Mac game quits when the player holds a controller's Home button for 2 seconds and confirms with A ([On the Mac](playing.md#on-the-mac)). Its prompt is in English; a front end that shows the player another language passes the texts in `DM_HOME_QUIT_TEXT`, one per line in this order: the hold indicator ("Keep holding to quit"), the title ("Quit <game>?"), the note ("Unsaved progress will be lost."), the quit button and the cancel button. An empty or missing line keeps the English text. The same goes for the prompt that waits when a game asks for more players than have joined (Mac and iOS): `DM_CTRL_PROMPT_TEXT`, one per line, the title ("{min} players wanted"), the hint ("Press a button on each controller to join."), the count ("Players: {joined} of {min}"), the done button and the cancel button; `{min}`, `{max}` and `{joined}` are replaced by the numbers. Whether macOS lets the game have the Home button is the player's Home button setting for apps, which a front end reads itself on macOS 27 (`GCControllerHomeButtonSettingsManager`, while a controller is connected) to tell the player when the system keeps Home.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index 559107bb1158a4245f18119fba690ccbcf55c2d5..b1c36712c1906b546beee28db40ce5d2998c16e5 100644
+index e2b369e29730f0df71f564e300c1012a5ef1ab53..25656a50e6800bbdb48b458774653a5947079296 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
-@@ -51,7 +51,7 @@ Without them, Miis have no heads, and only the six default Miis are listed ([det
+@@ -53,7 +53,7 @@ Without them, Miis have no heads, and only the six default Miis are listed ([det
  
  ## On the Mac
  
@@ -224,7 +224,7 @@ index 559107bb1158a4245f18119fba690ccbcf55c2d5..b1c36712c1906b546beee28db40ce5d2
  
  **Match the labels on an Xbox controller.** By default, the game uses Switch button positions, so the Xbox pad's right-hand B presses the game's A. To use the printed Xbox letters in play, connect the controller, open **System Settings → Game Controllers**, and select the controller. In its button settings, map **A to B**, **B to A**, **X to Y** and **Y to X**. Leave the other buttons on **Standard**. Changing the controller's default mapping can affect other apps. The Home quit prompt reads macOS's A and B directly, so its buttons may differ from the game's. [Apple's controller settings guide](https://support.apple.com/en-us/111099)
  
-@@ -71,7 +71,7 @@ To quit with a controller, hold its Home button (the logo button on an Xbox or P
+@@ -75,7 +75,7 @@ To take a screenshot, press **Capture** (**Share** on an Xbox or PlayStation con
  
  ### Switch 2 controllers (Mac)
  
@@ -234,10 +234,10 @@ index 559107bb1158a4245f18119fba690ccbcf55c2d5..b1c36712c1906b546beee28db40ce5d2
  1. **Pair a controller once, in the game.** While the game runs, hold the controller's small Sync button until its player lights sweep. The game pairs it and it plays; the log says `paired with this Mac`. A controller paired this way forgets the console it was paired with: pair it there again to use it with one.
  2. **From then on, press any button on it** while a game with the setting on is running: it wakes and connects, no Sync needed. A controller woken for a Switch 2 nearby is left alone.
 diff --git a/docs/settings.md b/docs/settings.md
-index 246304c0d978e59d550b7d9da6551d515bd7d9a4..ebf4a82f1a49de48914e9f213f05f279b987d461 100644
+index bcebfd0590f96571d10daeb697eeb46743a60ac3..08c4c47878b79a1331b22cf247730dafbc302dba 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -275,17 +275,11 @@ Sets every setting back to the game's tested default; **Play** then forgets your
+@@ -311,17 +311,11 @@ Sets every setting back to the game's tested default; **Play** then forgets your
  
  ## The Mac settings window
  
@@ -251,23 +251,23 @@ index 246304c0d978e59d550b7d9da6551d515bd7d9a4..ebf4a82f1a49de48914e9f213f05f279
  
 -**Render scale** shows the picture's size in pixels beside the percentage for the chosen **Console mode**, when the game's profile has it (Breath of the Wild: 1600 × 900 docked, 1280 × 720 handheld at 100 %). The window remembers which tab was open. **Frame-rate counter** and **Touch feedback** are only on the iPhone.
 -
--Click **Play** (or press Return) to start the game. **Quit**, ⌘Q or closing the window ends the app without the game. The app remembers your choices for that game, and a game started without the window, from a front end or with the window turned off, uses them too ([Saved choices](frontends.md#saved-choices)). A setting fixed by an `env.txt` or by the program that started the app is shown greyed out.
+-Click **Play** (or press Return) to start the game. ⌘Q or closing the window ends the app without the game; ⌘H hides the window and ⌘M minimizes it. The window opens centred with a fixed width, keeps a margin from the screen's top and bottom edges, refits to the display it moves to, and keeps one fixed height when navigating into **Advanced settings**. The app remembers your choices for that game, and a game started without the window, from a front end or with the window turned off, uses them too ([Saved choices](frontends.md#saved-choices)). A setting fixed by an `env.txt` or by the program that started the app is shown greyed out.
 -
--Turn off **Show at launch** to start the game at once with your choices. Hold Option while the app opens to see the window again. `DM_LAUNCHER=0` in the app's `env.txt` (`~/Library/Application Support/nxnative/<title ID>/env.txt`) or in its environment, or opening it with `open <app> --args --no-launcher`, also skips the window; your choices still apply. `DM_SAVED_CHOICES=0` starts with the tested defaults instead.
+-Turn off **Show at launch** (the checkbox on the main page's last line) to start the game at once with your choices. Hold Option while the app opens to see the window again (a note under the checkbox says so once it is off). `DM_LAUNCHER=0` in the app's `env.txt` (`~/Library/Application Support/nxnative/<title ID>/env.txt`) or in its environment, or opening it with `open <app> --args --no-launcher`, also skips the window; your choices still apply. `DM_SAVED_CHOICES=0` starts with the tested defaults instead.
 +The sections below name settings as Play options shows them.
  
  ### Display mode
  
-@@ -293,11 +287,11 @@ Turn off **Show at launch** to start the game at once with your choices. Hold Op
+@@ -329,11 +323,11 @@ Turn off **Show at launch** (the checkbox on the main page's last line) to start
  
  ### Cloud saves folder
  
--**Choose a folder…** picks the iCloud Drive folder the game's save is synced through, the one the iPhone app chose in its launcher's **Cloud saves**, or the game's own folder inside it, named after its title ID ([Cloud saves](#cloud-saves)); **Turn off** stops it. Off by default. macOS may ask once whether the app may open iCloud Drive; if the game log says `this app may not open iCloud Drive`, allow it in System Settings › Privacy & Security › Files and Folders. In an `env.txt`: `DM_SAVE_SYNC=<folder>`, or `DM_SAVE_SYNC=icloud` for iCloud Drive › nxnative Saves; the window then shows it fixed.
+-**Choose Folder…** in the **Cloud saves** row picks the iCloud Drive folder the game's save is synced through, the one the iPhone app chose in its launcher's **Cloud saves**, or the game's own folder inside it, named after its title ID ([Cloud saves](#cloud-saves)); with a folder chosen, **Change…** opens a menu to pick another folder, show it in Finder, or **Turn Off Cloud Saves**. Off by default. macOS may ask once whether the app may open iCloud Drive; if the game log says `this app may not open iCloud Drive`, allow it in System Settings › Privacy & Security › Files and Folders. In an `env.txt`: `DM_SAVE_SYNC=<folder>`, or `DM_SAVE_SYNC=icloud` for iCloud Drive › nxnative Saves; the window then shows it fixed.
 +NXForge.app's Settings › **Cloud saves** picks the iCloud Drive folder every game's save is synced through, the one the iPhone app chose in its launcher's **Cloud saves** ([Cloud saves](#cloud-saves)), and writes it into each built game (`cloudSaves.folder`); turning it off stops it. Off by default. macOS may ask once whether the app may open iCloud Drive; if the game log says `this app may not open iCloud Drive`, allow it in System Settings › Privacy & Security › Files and Folders. In an `env.txt`: `DM_SAVE_SYNC=<folder>`, or `DM_SAVE_SYNC=icloud` for iCloud Drive › nxnative Saves.
  
  ## Cloud saves
  
--The Mac app and the iPhone app of one game can share a save through iCloud Drive. Choose the same iCloud Drive folder on both: **Cloud saves** › **Choose a folder…** in the Mac settings window, and **Cloud saves** in the iPhone launcher (any folder, for instance one named **nxnative Saves**). Each game keeps one file there, `<title ID>/save.dmsync`, which holds the whole save.
+-The Mac app and the iPhone app of one game can share a save through iCloud Drive. Choose the same iCloud Drive folder on both: **Cloud saves** › **Choose Folder…** in the Mac settings window, and **Cloud saves** in the iPhone launcher (any folder, for instance one named **nxnative Saves**). Each game keeps one file there, `<title ID>/save.dmsync`, which holds the whole save.
 +The Mac app and the iPhone app of one game can share a save through iCloud Drive. Choose the same iCloud Drive folder on both: **Cloud saves** in NXForge.app's Settings (one folder for every game), and **Cloud saves** in the iPhone launcher (any folder, for instance one named **nxnative Saves**). Each game keeps one file there, `<title ID>/save.dmsync`, which holds the whole save.
  
  When the game starts, it brings the save from iCloud Drive in if only that one changed since the last sync; a few seconds after the game saves, it sends its save if only this one changed. The iPhone app also sends when it goes to the background, and the Mac app once the game has quit. If you played on both without the save getting across in between, **Play** asks which save to keep: each with its date and size, since the newer one is not always the one with more progress (a new game saved a minute later is newer). The one you don't pick is kept, as below. Without the settings screen (the Mac's `DM_LAUNCHER=0`), the newer save wins.

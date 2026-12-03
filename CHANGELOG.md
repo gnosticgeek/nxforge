@@ -2,6 +2,15 @@
 
 NXForge releases are tagged `vX.Y.Z` on `main` ([UPSTREAM.md](UPSTREAM.md#versions) has the rules). Each entry lists what NXForge adds on top of [nxnative](https://github.com/seedds/nxnative); upstream's own changes come in through the merges it names.
 
+## 0.66.0 (2026-12-03)
+
+- **The engine moves to the newest nxnative** (upstream `c2350dae`, 795 commits past the last pin `2d0773f4`). For Ocarina of Time: more of the HUD and menus fit taller screens (16:10 and Auto on a MacBook), upstream's own screen-shape stubs (#3037) now that they landed, a steadier frame step after a step down, and thousands more prewarm rows from players' runs. For Mario Kart World: more prewarm seeds. Also: HDR output and frame generation (below), Rumble strength up to 16, and many replay and shader speed-ups.
+- **HDR highlights now drive upstream's HDR output.** Upstream added HDR output (`DM_HDR`: BT.2446 for every game, or Game's HDR where the game renders HDR itself). The sidebar's HDR highlights switch turns on its BT.2446 tone map (`DM_HDR=1`), and Brightness boost scales how much of the screen's headroom it reaches. The present filters, anti-aliasing and pixel art keep working with it; pixel art keeps the SDR layer. The old HDR patch for Ocarina (upstream PR #3009) is dropped: pick Game's HDR (`DM_HDR=2`) for Ocarina's own HDR.
+- **120 fps frame interpolation sits beside upstream's frame generation.** Upstream's frame generation (`DM_FRAMEGEN`) makes 60 pictures from a 30 fps game; NXForge's interpolation still makes 120 from 60. Each runs only where the other does not.
+- **Picture size without Fill**: upstream removed Picture Fill (`DM_PICTURE_FIT`), so NXForge's picture size (Fit, Stretch, Pixel-perfect) now sizes the picture in the present pass itself.
+- 45 layer patches (was 46): the Ocarina HDR patch is dropped; the rest are carried onto the new engine, the one-off-frame grace (#2091) and Mario Kart World's no-lag-kart fixes ported onto upstream's reworked frame step and texture tables.
+- Games need a full rebuild for the new engine.
+
 ## 0.64.2 (2026-11-28)
 
 - **Builds with a cleanup setting no longer crash at the very end.** Since 0.61.0 upstream's `main()` hands its exit stack to `_main()` under the name `cleanup`, which hid NXForge's own `cleanup()` there: every build with CLEANUP / `--cleanup` set to unused, shaders or all made the app and then stopped with "TypeError: 'ExitStack' object is not callable" before tidying the build folder (NEOGEO POCKET COLOR SELECTION Vol.1, 28 Nov). NXForge's function is now `cleanup_build()`, and `test_nsp_cleanup.py` checks that `_main()` calls no module function its own parameters hide. Apps those builds made are fine; a build folder they left untidied is cleaned by the next build. No game needs a rebuild.

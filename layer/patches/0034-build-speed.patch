@@ -11,19 +11,19 @@ Subject: build-speed: --cleanup shaders keeps the shader work for the next
  2 files changed, 73 insertions(+), 22 deletions(-)
 
 diff --git a/dm/gfx/tools/pso_offline.py b/dm/gfx/tools/pso_offline.py
-index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61d2e79e41 100644
+index 6c93e6729d4e28ba0081040ca05c9a737ee7a261..ca9d067c1f3da84ea98daebb85ce1f4c655f68c0 100644
 --- a/dm/gfx/tools/pso_offline.py
 +++ b/dm/gfx/tools/pso_offline.py
 @@ -45,7 +45,7 @@
  #   --os-min: the archives' system (default: for iOS the SDK's major version, e.g. 27.0; for macOS the major version this Mac runs, since the Mac app is built for the Mac that builds it).
  #   A device opens only an archive of its own major version (macOS 27.2 refused archives made for 26.0 and 26.6 and opened those for 27.0 and 27.2), and builds the bases itself
  #   otherwise: the SDK's version on a Mac whose system is older than its Xcode's SDK (macOS 26.6 with Xcode 27.1) left that Mac without them (GitHub issue #673)
--import argparse, concurrent.futures, contextlib, filecmp, hashlib, json, os, shutil, struct, subprocess, sys, time
-+import argparse, concurrent.futures, contextlib, filecmp, hashlib, json, os, shutil, struct, subprocess, sys, threading, time
+-import argparse, concurrent.futures, contextlib, filecmp, gzip, hashlib, json, os, shutil, struct, subprocess, sys, time
++import argparse, concurrent.futures, contextlib, filecmp, gzip, hashlib, json, os, shutil, struct, subprocess, sys, threading, time
  from pathlib import Path
  
  sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
-@@ -372,6 +372,16 @@ def space_needed(bases):   # what metal-tt is let start with, an estimate: its t
+@@ -385,6 +385,16 @@ def space_needed(bases):   # what metal-tt is let start with, an estimate: its t
      return max(2 << 30, bases * (96 << 10))
  
  
@@ -40,7 +40,7 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
  def clear_temporaries(work):   # what a failed or killed metal-tt leaves in its TMPDIR (the work folder): translate-*, *.airp, multiple-functions-input-*.metallib
      for f in [*work.glob('translate-*'), *work.glob('*.airp'), *work.glob('multiple-functions-input-*.metallib')]:
          shutil.rmtree(f) if f.is_dir() else f.unlink(missing_ok=True)
-@@ -414,16 +424,17 @@ def os_min_default(platform):
+@@ -427,16 +437,17 @@ def os_min_default(platform):
  def compile_archive(js, part, work, arch, platform, osmin, count):
      """One compiler invocation, with its temporaries on the work volume. Never publish a failed output."""
      part.unlink(missing_ok=True)
@@ -63,7 +63,7 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
          text = f'[RED] pso_offline: metal-tt failed for {arch} (exit {r.returncode})'
          if free < 1 << 30: sys.exit(f'{text} ({free / 2**30:.1f} GB free on the volume of {work} when it failed: likely out of disk space): {log_path.read_text()[-2000:]}')
          raise CompileFailed(f'{text}: {log_path.read_text()[-2000:]}')   # with room on the volume: the caller looks for the pipelines it stops on (compile_isolating)
-@@ -516,7 +527,7 @@ def real_libraries(lib_dir, bases, work, computes=()):
+@@ -529,7 +540,7 @@ def real_libraries(lib_dir, bases, work, computes=()):
      cuts = cut_entries(lib_dir, bases, computes)
      folder = os.path.isdir(lib_dir)
      if folder and not cuts: return lib_dir
@@ -72,7 +72,7 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
      for name in sorted({lib for vl, _, fl, _ in bases for lib in (vl, fl)} | {lib for lib, _ in computes}):
          if folder: (real / f'{name}.metallib').symlink_to(Path(lib_dir).resolve() / f'{name}.metallib'); continue
          with romfs.open(os.path.join(lib_dir, f'{name}.metallib'), 'rb') as f, open(real / f'{name}.metallib', 'wb') as o: shutil.copyfileobj(f, o)
-@@ -525,7 +536,7 @@ def real_libraries(lib_dir, bases, work, computes=()):
+@@ -538,7 +549,7 @@ def real_libraries(lib_dir, bases, work, computes=()):
      return real
  
  
@@ -81,7 +81,7 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
  
  
  def compile_batch(lib_dir, bases, work, arch, platform, osmin, toolchain, computes=()):
-@@ -587,7 +598,7 @@ def groups_of(bases, computes, batch_size, compute_size=COMPUTE_BATCH):
+@@ -600,7 +611,7 @@ def groups_of(bases, computes, batch_size, compute_size=COMPUTE_BATCH):
      return groups
  
  
@@ -90,7 +90,7 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
      """Limit compiler input size, then combine every completed group into the usual single archive.
  
      This bounds input count, not memory: a single pipeline can still exceed Apple's compiler resources.
-@@ -622,9 +633,16 @@ def compile_batches(lib_dir, bases, work, part, arch, platform, osmin, toolchain
+@@ -635,9 +646,16 @@ def compile_batches(lib_dir, bases, work, part, arch, platform, osmin, toolchain
          print(f'pso_offline: {arch}: batch {index}/{total}: ready ({"reused" if reused else "compiled"})', flush=True)
          fb, fc = read_failed(work / f'batches.{arch}' / name, arch); failed[0].extend(fb); failed[1].extend(fc)
          return piece
@@ -110,7 +110,7 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
      # the newest batches first: a base a later batch compiled again comes before the dead entry of its old library
      pieces = [root / f'{i:05d}' / f'{arch}.mtl4a' for i in sorted(map(int, state['batches']), reverse=True)]
      with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as pool:   # a failed group stops the build once the others under way have finished (their pieces stay cached)
-@@ -973,10 +991,13 @@ def main(argv=None):
+@@ -986,10 +1004,13 @@ def main(argv=None):
      ap.add_argument('--manifest', action='append', help='pso_manifest.tsv: its C rows first (default: the profile\'s)')
      ap.add_argument('--no-compute', action='store_true', help='no compute pipelines, the bases alone')
      ap.add_argument('--jobs', type=int, default=JOBS, help=f'metal-tt runs at a time for the compute pipelines (default {JOBS}, half the logical CPUs)')
@@ -124,7 +124,7 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
      if a.batch_size < 0: ap.error('--batch-size must be zero or positive')
      if a.game:
          sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'games')); import game
-@@ -1040,7 +1061,7 @@ def main(argv=None):
+@@ -1053,7 +1074,7 @@ def main(argv=None):
          part = work / f'{arch}.mtl4a.partial'; part.unlink(missing_ok=True)
          t1 = time.time(); print(f'pso_offline: {arch}: metal-tt, {len(bases)} bases, {len(computes)} compute pipelines (minutes) ...', flush=True)
          if a.batch_size and len(groups_of(bases, computes, a.batch_size)) > 1:
@@ -134,10 +134,10 @@ index e4fb40a9ae394847ca52d2cb48a3b87338b0c836..48223ba2e0d4397e428b2554225d0e61
              fb, fc = compile_isolating(lib_dir, bases, computes, js, part, work, arch, a.platform, osmin)
          write_failed(work, arch, fb, fc); failed_bases += fb; failed_computes += fc
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a982ecbad7 100755
+index 59a13776b72c6dab77b35e1486fc703720c21869..d7ab9da69df670b1c72e3d733d4406eb1d493f60 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -3688,8 +3688,9 @@ def cleanup_build(mode, work, versions, pkg_ver, survey=None, everything=False):
+@@ -3947,8 +3947,9 @@ def cleanup_build(mode, work, versions, pkg_ver, survey=None, everything=False):
          if p.exists() or p.is_symlink(): gone.append(p.relative_to(work.parent)); rmtree(p)
      before = free_gb(work)
      if everything:
@@ -148,7 +148,7 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
      else:
          for p in sorted(ex.iterdir()) if ex.is_dir() else []:
              if p.name not in versions: drop(p)
-@@ -3700,7 +3701,8 @@ def cleanup_build(mode, work, versions, pkg_ver, survey=None, everything=False):
+@@ -3959,7 +3960,8 @@ def cleanup_build(mode, work, versions, pkg_ver, survey=None, everything=False):
      freed = max(free_gb(work) - before, 0)
      if gone: say(f'cleanup ({mode}): deleted {", ".join(str(p) for p in gone)}; {freed:.1f} GB freed')
      else: say(f'cleanup ({mode}): nothing to delete')
@@ -158,7 +158,7 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
  
  
  MTL_ARCH_M = '''#import <Metal/Metal.h>
-@@ -3742,6 +3744,7 @@ def mac_pso(py, repo, work, lib, g, gpus, env, logs, host=None):
+@@ -4001,6 +4003,7 @@ def mac_pso(py, repo, work, lib, g, gpus, env, logs, host=None):
      PROG.add(1); PROG.stage('Pipeline archive', step=f'{arch} (metal-tt, minutes when its inputs changed)')
      out = work / 'pso/mac'
      cmd = [py, repo / 'dm/gfx/tools/pso_offline.py', '--game', g.id, '--msl', lib, '--out', out, '--work', work / 'pso/mac-work', '--gpu', arch, '--platform', 'macos']
@@ -166,7 +166,7 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
      if not g.table('pso_pairs.tsv').is_file() and (work / SHADER / 'pso_pairs.tsv').is_file():   # the split's copy, as the app gets it (--pso-pairs)
          cmd += ['--pairs', g.table('shader_pairs.tsv'), '--pairs', work / SHADER / 'pso_pairs.tsv']
      if host: cmd += ['--prewarm-host', host]
-@@ -3770,6 +3773,30 @@ def mac_pso(py, repo, work, lib, g, gpus, env, logs, host=None):
+@@ -4029,6 +4032,30 @@ def mac_pso(py, repo, work, lib, g, gpus, env, logs, host=None):
      return out
  
  
@@ -197,7 +197,7 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
  def mac_app_name(name):   # the app's file name: the game name with the characters Finder shows otherwise (':' and '/') as ' - '
      return re.sub(r'\s*[:/]\s*', ' - ', name).strip(' .-') or 'nxnative'
  
-@@ -3851,8 +3878,8 @@ def parse_args(argv):
+@@ -4117,8 +4144,8 @@ def parse_args(argv):
      ap.add_argument('-l', '--language', help='game language, a code or a name: ja, fr, de, es, it, nl, pt, ru, ko, zh-Hans, zh-Hant, en-GB, fr-CA, es-419, pt-BR, pl, th, Japanese, ... (default: the LANGUAGE setting, else English); '
                      'it must be one the game supports, which the console lists')
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
@@ -208,7 +208,7 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
                      'so the next build starts from the NSPs again. Never the NSPs, prod.keys or the game\'s save (default: the CLEANUP setting, off)')
      ap.add_argument('--work-dir', help='the game\'s build folder, used as it is (default: the WORK_DIR setting, else <title ID>_build in the NSP folder); the extracted files, shader cache and temporary files live there, and the IPA or Mac app defaults to the folder holding it')
      ap.add_argument('--env-file', help='environment switches for a diagnostic build (one KEY=VALUE per line)')
-@@ -4099,15 +4126,15 @@ def _main(args, cleanup):
+@@ -4374,8 +4401,8 @@ def _main(args, cleanup):
      if prepare_xcode and not keep: raise BuildError('--prepare-xcode requires --keep-extracted: Xcode builds from the extracted files')
      if args.xcode_workspace and not prepare_xcode: raise BuildError('--xcode-workspace requires --prepare-xcode')
      clean = args.cleanup or CLEANUP
@@ -219,15 +219,16 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
      romfs_mode = args.romfs or ROMFS
      if romfs_mode not in ('bundle', 'separate'): raise BuildError(f'ROMFS / --romfs must be bundle or separate: {romfs_mode}')
      if romfs_mode == 'separate' and mac: raise BuildError(f'--romfs separate keeps the game files off the iPhone app: it cannot be combined with --platform {platform}, which runs from the extracted files')
-     if romfs_mode == 'separate' and not keep: raise BuildError('--romfs separate requires --keep-extracted: the image must remain available for the one-time transfer to the phone')
-     shader_files = SHADER_FILES if args.shader_files is None else args.shader_files
-     if shader_files and (mac or prepare_xcode): raise BuildError('SHADER_FILES / --shader-files shapes the IPA for install tools that cannot copy a large file: it cannot be combined with ' + (f'--platform {platform}' if mac else '--prepare-xcode, which Xcode installs'))
+@@ -4388,7 +4415,7 @@ def _main(args, cleanup):
+     default_gpu_opt = (getattr(args, 'default_gpu', None) or PSO_DEFAULT_GPU).strip()
+     if default_gpu_opt and not gamemod.valid_gpu_list(default_gpu_opt):
+         raise BuildError(f'--default-gpu / PSO_DEFAULT_GPU takes GPU architectures such as g19p or g18p,g19p (not none): {default_gpu_opt}')
 -    if romfs_mode == 'separate' and clean == 'all': raise BuildError('--cleanup all deletes the extracted RomFS image that --romfs separate copies to the phone: use --cleanup unused')
 +    if romfs_mode == 'separate' and clean in ('shaders', 'all'): raise BuildError(f'--cleanup {clean} deletes the extracted RomFS image that --romfs separate copies to the phone: use --cleanup unused')
      nsp_dir = Path(os.path.expanduser(args.nsp_dir or NSP_DIR or ask('NSP folder: ', 'the NSP folder'))).resolve()
      if not nsp_dir.exists(): raise BuildError(f'not a folder: {nsp_dir}')
      nup = nup_file(nsp_dir)   # a NUP file given in place of the folder: its folder is the NSP folder (the build folder and the IPA go there)
-@@ -4223,6 +4250,9 @@ def _main(args, cleanup):
+@@ -4531,6 +4558,9 @@ def _main(args, cleanup):
      # DM_GAME picks the profile; DM_ROOT points at <id>_build and WORK defaults to <id>_build/tmp.noindex (NXForge: TMP) unless caller WORK directs scratch elsewhere
      work_tmp = cleanup.enter_context(scratch_work(work / TMP, g.id))
      env.update(DM_GAME=g.id, DM_ROOT=str(work), WORK=str(work_tmp))
@@ -237,7 +238,7 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
      logs = work / 'logs'
      global STAGE_TIMES; STAGE_TIMES = logs / 'stage_times.json'
      move_to_noindex(work, 'shader', SHADER)
-@@ -4420,7 +4450,7 @@ def _main(args, cleanup):
+@@ -4745,7 +4775,7 @@ def _main(args, cleanup):
          rmtree(work / TMP)
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save goes to Saves/ beside it (~/Library/Application Support/nxnative/{app:016X}/ where that folder is not writable), its log to ~/Library/Logs/nxnative/{app:016X}.log')
@@ -246,8 +247,8 @@ index d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3..293dcf8b5071fba016179c6fa436e4a9
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Mac app', patched)
          return
-@@ -4514,7 +4544,7 @@ def _main(args, cleanup):
-     if not keep:
+@@ -4840,7 +4870,7 @@ def _main(args, cleanup):
+     if not keep and not existing:
          for d in [ex] + [r['ex'] for r in programs.values()]: say(f'deleting the extracted game files: {d}'); rmtree(d)
      say(f'done: {out_ipa} ({out_ipa.stat().st_size / 2**30:.1f} GB)')
 -    if clean != 'off': cleanup_build(clean, work, versions, pkg_ver, survey_dir, clean == 'all')

@@ -10,10 +10,10 @@ Subject: battery-saver: on the battery, a game nobody is playing pauses
  2 files changed, 2 insertions(+)
 
 diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
-index b73a5196050ef4ea44d6fff7cb0f856e421208bd..2b1766cc9acbeb9b2d318e83d5e1a1cc74f1c6d7 100644
+index fb68896440df17010828d62a2e48614e7a865258..5708e6b3a9439531f367dff8838af8086995a377 100644
 --- a/docs/env_switches.tsv
 +++ b/docs/env_switches.tsv
-@@ -21,6 +21,7 @@ DM_AUDIO_MUTE	switch	`=1` runs the real Core Audio output path (callback pacing,
+@@ -23,6 +23,7 @@ DM_AUDIO_MUTE	switch	`=1` runs the real Core Audio output path (callback pacing,
  DM_AUDREN_RT	diagnostic	`0` keeps ordinary scheduling for the in-process audio renderer so its default real-time policy can be compared against it
  DM_AUDREN_TRACE	diagnostic	When set, the CPU audio renderer logs every update with the number of frames rendered since the previous one
  DM_AV1_DAV1D	switch	`=1` decodes AV1 movies with dav1d even where VideoToolbox decodes AV1 (Apple M3 and A17 Pro on), to compare the two or to check the path older chips take (`hle_movie_av1.c`)
@@ -22,10 +22,10 @@ index b73a5196050ef4ea44d6fff7cb0f856e421208bd..2b1766cc9acbeb9b2d318e83d5e1a1cc
  DM_BUNDLE_ID	switch	Overrides the iOS app's bundle ID in `build_ipa.sh` (default `org.nxnative.<title ID in lowercase>`)
  DM_CHEATS	path	Folder of Atmosphère cheat files: `<folder>/<build ID>.txt` or an SD-card layout (`atmosphere/contents/<title ID>/cheats/`) under it (default `<DM_ROOT>/cheats`); the Mac menu lists and toggles them
 diff --git a/docs/settings.md b/docs/settings.md
-index 6f5ca01792349fdc9a8624ae6c20687cbcff7529..c4cec84d9a05860b815cd0afa9d984632d61a4bc 100644
+index 0f5993a06fc4619d84107a4c715c34a70deccd33..6f978d2a7d67700533b1e6b85481741ffe346711 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -328,6 +328,7 @@ A Mac app also has a sidebar while the game runs: **Quick settings** (Esc, ⇧
+@@ -369,6 +369,7 @@ A Mac app also has a sidebar while the game runs: **Quick settings** (Esc, ⇧
  | Volume and mute | – | the slider and speaker at the top | – | `DMQuickSettings.volume.<game>`, `DMQuickSettings.muted.<game>` |
  | Pause the game, quieter sound while the sidebar is open | – | General | – | `DMQuickSettings.pauseOpen.<game>` (unset: on), `DMQuickSettings.duckOpen.<game>` |
  | Library keeps the game (a game NXForge's Play started): the sidebar's Library button pauses the game and hides it, and NXForge's Resume brings it back where it was; off, Library ends the game | – | General | – | `DMQuickSettings.keepLibrary.<game>` (unset: on) |

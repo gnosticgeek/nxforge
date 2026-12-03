@@ -11,7 +11,6 @@
 static int nxf_px_active(void); static int nxf_px_art_size(double *w, double *h);   // pixel_art.inc (included before present_encode_m4)
 static __thread int t_px_rows;   // pixel_art.inc: the present pass's texture rows per art row while it draws the art at its own size (0: the game's picture)
 static const char *const g_pfx_name[DM_PFX_N] = {"off", "sharpen", "pixel", "crt", "lottes", "lcd"};
-static id<MTLRenderPipelineState> g_pfx_pso[DM_PFX_N];   // [0] is g_blit_pso
 static _Atomic int g_pfx = -1; static _Atomic float g_pfx_k = 0.5f;
 // The CRT filter's scanline height in source rows (DM_PRESENT_SCANLINE=1 to 8; 0 = auto, -1 = not read yet). Auto gives about 240 lines whatever the frame's size: a pixel-art game
 // draws its art at a low resolution and enlarges it into a 720p or 1080p frame itself (Bloodstained: Curse of the Moon hands over 1280x720), so a line per frame row was a stripe of
@@ -131,5 +130,5 @@ int mtl_present_times(double *ms, int max, double *age) {
     }
     return k;
 }
-#include "present_edr.inc"   // EDR highlights
+#include "present_edr.inc"   // HDR highlights: the sidebar's switch for upstream's HDR output
 #include "frame_interp.inc"   // frame interpolation to 120 fps

@@ -18,10 +18,10 @@ set holds after its next commit. DM_NVN_GUARD_DEVICE=1 keeps the old measure.
  2 files changed, 15 insertions(+), 3 deletions(-)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index deaccfddc44083f73d8ae80c8ab44b9a46dacfe6..a27b5cccd23f1457c5c07c66fce371b4600391f0 100644
+index f40a88176294c80f48149125730e175e44e40861..dfcfa96c40174bf8af93a029750bfdcce253bd68 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -557,6 +557,10 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {
+@@ -595,6 +595,10 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {
      res_q_put(r, 0);
      [g_res_objects removeObject:r];
      g_rs_rm++;
@@ -32,7 +32,7 @@ index deaccfddc44083f73d8ae80c8ab44b9a46dacfe6..a27b5cccd23f1457c5c07c66fce371b4
      pthread_mutex_unlock(&g_res_mu);
  } }
  // Recycled texture memory (GitHub issues #1831, #1823). An engine that keeps its render targets in a GPU-only pool and moves or resizes them with its dynamic resolution names new
-@@ -883,7 +887,14 @@ enum { GUARD_OK, GUARD_EVICT, GUARD_STOP, GUARD_WALL, GUARD_EVERY = 30, GUARD_TI
+@@ -926,7 +930,14 @@ enum { GUARD_OK, GUARD_EVICT, GUARD_STOP, GUARD_WALL, GUARD_EVERY = 30, GUARD_TI
  static struct { uint64_t evict, stop, wall; } g_guard;   // bytes, all 0 with the guard off: the eviction level, the stop level, the size no commit grows past
  static _Atomic int g_guard_lv;   // the highest level met since the submit thread last looked (guard_act)
  static int guard_level(uint64_t used) { return !g_guard.stop ? GUARD_OK : used >= g_guard.wall ? GUARD_WALL : used >= g_guard.stop ? GUARD_STOP : used >= g_guard.evict ? GUARD_EVICT : GUARD_OK; }
@@ -48,7 +48,7 @@ index deaccfddc44083f73d8ae80c8ab44b9a46dacfe6..a27b5cccd23f1457c5c07c66fce371b4
  static void guard_raise(int lv) { int cur = atomic_load(&g_guard_lv); while (lv > cur && !atomic_compare_exchange_weak(&g_guard_lv, &cur, lv)) {} }
  static void guard_act(uint64_t fence);
  // Applies and commits every change made before the call. A change another thread's commit took is in the set and released when this returns too: that commit holds g_res_commit_mu
-@@ -902,7 +913,7 @@ static void res_commit_retiring(NSArray<id<MTLAllocation>> *staging) { @autorele
+@@ -945,7 +956,7 @@ static void res_commit_retiring(NSArray<id<MTLAllocation>> *staging) { @autorele
          if (lv) guard_raise(lv);
          int grew = 0; for (size_t i = 0; i < n; i++) grew |= q[i].add;
          if (lv == GUARD_WALL && grew) {
@@ -57,7 +57,7 @@ index deaccfddc44083f73d8ae80c8ab44b9a46dacfe6..a27b5cccd23f1457c5c07c66fce371b4
              size_t k = 0;
              for (size_t i = 0; i < n; i++) {
                  if (!q[i].add) { q[k++] = q[i]; continue; }
-@@ -1215,6 +1226,7 @@ static void guard_tick(void) {
+@@ -1272,6 +1283,7 @@ static void guard_tick(void) {
      if (lv == GUARD_WALL || over >= GUARD_TICKS) guard_stop(used);
  }
  static void guard_init(void) {
@@ -66,10 +66,10 @@ index deaccfddc44083f73d8ae80c8ab44b9a46dacfe6..a27b5cccd23f1457c5c07c66fce371b4
      if (!g_res) return;
      if (ws && !(e && !lim)) { g_guard.wall = MAX(ws, lim); g_guard.stop = lim ? lim : ws / 100 * 95; g_guard.evict = g_guard.stop / 95 * 80;
 diff --git a/docs/reference/memory.md b/docs/reference/memory.md
-index 0be0ef6eb0421594e58e35c53fd3b402dac396a3..d3c771504b734a61b31c6512e9bf7dd516bdf086 100644
+index e30fdf42d0f6bc4f63ca7a9b6071dd8d2e3cffa9..9b1c9de0b6602d1e9372b4850dacf3af734bbd84 100644
 --- a/docs/reference/memory.md
 +++ b/docs/reference/memory.md
-@@ -646,7 +646,7 @@ The guest address space, heaps, pools, virtual address memory and the allocators
+@@ -678,7 +678,7 @@ The guest address space, heaps, pools, virtual address memory and the allocators
  
  - **Symptom:** a game ends stuck after `[RED] GPU out of memory`, or the Mac itself freezes until the power button; on an 8 GB Mac, WindowServer's watchdog restarts the desktop. Now: `[RED] GPU memory guard: ... stopping the game before the driver cannot wire more`, the report of what the residency set holds, and an alert before the app quits.
  - **Cause:** GPU memory is wired, and the driver refuses to wire past `recommendedMaxWorkingSetSize`: IOGPUScheduler's `freeToWireMemory` fails there (aCidcOde, GitHub issue #1326). The submit thread then waits in the kernel, where the process cannot be killed: 7 minutes in that report. Nothing in the host looked at the working set.

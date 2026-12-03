@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_016qteK3AQaSqMoGPyBgeeFe
  3 files changed, 157 insertions(+), 18 deletions(-)
 
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
-index 90b8a83e7e8ab2ed038dc626e06f4a0a9f7712e2..ce9132708e5284f81b4a3679a439293a1e20acaa 100755
+index 25b2734955d10116368cc29fd77cc36904a86ae9..f444eb6807517833937f019e3879b7a7421392d9 100755
 --- a/dm/tools/romfs_image.py
 +++ b/dm/tools/romfs_image.py
 @@ -14,7 +14,7 @@
@@ -161,8 +161,8 @@ index 90b8a83e7e8ab2ed038dc626e06f4a0a9f7712e2..ce9132708e5284f81b4a3679a439293a
      return h.hexdigest()
  
  
-@@ -133,12 +232,47 @@ def replace_file(image, key, data):
-         out.seek(0); out.write(HEAD.pack(MAGIC, end + len(data), len(index), image.count))
+@@ -167,14 +266,49 @@ def add_file(image, parent, name, data):
+         out.seek(0); out.write(HEAD.pack(MAGIC, end + len(data), len(index), image.count + 1))
  
  
 +class Prefetch:
@@ -203,18 +203,20 @@ index 90b8a83e7e8ab2ed038dc626e06f4a0a9f7712e2..ce9132708e5284f81b4a3679a439293a
 +    sizes = {e[1]: _IDS[e[1]][1] for e in ents if not e[2] and e[1] in _IDS}
      digest = source_digest(src, ents)
      if reuse and reusable(dst, digest): return len(ents)
--    part = write(ents, dst, copy_file)
-+    pre = Prefetch([e[1] for e in ents if not e[2]], sizes)
-+    try: part = write(ents, dst, pre.copy)
-+    finally: pre.close()
-     # A changing source must not publish a mixed image or a reuse stamp for stale data.
-     if source_digest(src, entries(src)) != digest:
-         os.unlink(part)
+     part = dst + '.part'
+     try:
+-        write(ents, dst, copy_file)
++        pre = Prefetch([e[1] for e in ents if not e[2]], sizes)
++        try: write(ents, dst, pre.copy)
++        finally: pre.close()
+         # A changing source must not publish a mixed image or a reuse stamp for stale data.
+         if source_digest(src, entries(src)) != digest:
+             raise RuntimeError('RomFS changed while packing; run the packer again when its files are stable')
 diff --git a/dm/tools/tests/test_romfs_image.py b/dm/tools/tests/test_romfs_image.py
-index 1310dd1d9990b62f9a3ed2a7ab348393dee22625..fc425fc4de914012e1b97e3dbf0fbf08fcf4c184 100644
+index b78a234a0ffa2b348b690848e1d908dba3668f17..3149304c54ffc2569b47fec5aa9c56e4bb056a93 100644
 --- a/dm/tools/tests/test_romfs_image.py
 +++ b/dm/tools/tests/test_romfs_image.py
-@@ -259,6 +259,21 @@ else: sys.exit(f'fake afcclient: no command {cmd}')
+@@ -324,6 +324,21 @@ else: sys.exit(f'fake afcclient: no command {cmd}')
  '''
  
  
@@ -237,10 +239,10 @@ index 1310dd1d9990b62f9a3ed2a7ab348393dee22625..fc425fc4de914012e1b97e3dbf0fbf08
      """The DLC set replaces Documents/aoc over AFC, and nothing else in the app's data container: devicectl's --remove-existing-content empties the whole
      container (CoreDevice 651.32, docs/reference/packing.md), saves included, so the script never passes it."""
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index d982dd225f572a432d75b5dc140c93d248a81750..d7a1a7dac70b98e5d1ca1ce69032e9472a5d52b3 100755
+index 21fdad0b7f4469a377baf7e774ec80f497b68795..59a13776b72c6dab77b35e1486fc703720c21869 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -322,18 +322,8 @@ def progress_mode(want):   # auto: redraw in a terminal or in Spyder (IPython ha
+@@ -332,18 +332,8 @@ def progress_mode(want):   # auto: redraw in a terminal or in Spyder (IPython ha
      return 'bar' if in_ipython() or (sys.stdout and sys.stdout.isatty()) else 'lines'
  
  

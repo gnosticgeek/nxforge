@@ -315,7 +315,7 @@ enum SaveBackup {
 }
 
 // Quick-save slots (General page, the Save Slots menu: ⌘1–⌘3 save, ⌥⌘1–⌥⌘3 load): a slot holds a copy of the game's own save as the game last committed it, not the moment on
-// screen. Saving clones the committed save under the host's commit locks (hle_fs.c dm_fs_clone_committed), so a slot is always one whole save, taken in a moment even while the
+// screen. Saving clones the committed save under the host's commit locks (hle_fs.c dm_fs_snapshot_committed, both save folders under one lock), so a slot is always one whole save, taken in a moment even while the
 // game writes. Loading checks the slot against its manifest, keeps the save it replaces as a save snapshot ("Before a restore", which the Converter lists and restores), names the
 // slot in the launcher's DM_LAUNCHER_SLOT_LOAD file and restarts the game: the launcher swaps the slot in with the host stopped (dm/mac/nxforge/launcher_slots.inc).
 // <save's folder>/save-slots/<n>/{manifest.json, data/save, data/save_device}: the snapshots' layout, so a slot can be copied into save-snapshots/ by hand and restored there
@@ -353,17 +353,21 @@ enum SaveSlots {
         defer { try? fm.removeItem(atPath: stage); try? fm.removeItem(atPath: old) }
         try fm.createDirectory(atPath: stage + "/data", withIntermediateDirectories: true)
         var copied: [(String, String)] = []
-        for (name, root) in parts where fm.fileExists(atPath: root) {
-            let to = "\(stage)/data/\(name)"
-            if dm_fs_clone_committed(root, to) != 0 {
-                // No folder cloning here (a DM_SAVE on a drive that is not APFS): a plain copy, kept only when the save did not change while it was copied
-                let e = errno; try? fm.removeItem(atPath: to)
-                guard e == ENOTSUP || e == EXDEV else { throw SaveBackup.Failure(text: "Could not copy the save (\(String(cString: strerror(e))))") }
+        let snap = "\(stage)/data/save"   // upstream's snapshot: <snap> and <snap>_device (and their .size records), each cloned when the save has it
+        if dm_fs_snapshot_committed(save, snap) == 0 {
+            copied = [("save", snap), ("save_device", snap + "_device")].filter { fm.fileExists(atPath: $0.1) }
+        } else {
+            // No folder cloning here (a DM_SAVE on a drive that is not APFS): a plain copy, kept only when the save did not change while it was copied
+            let e = errno
+            guard e == ENOTSUP || e == EXDEV else { throw SaveBackup.Failure(text: "Could not copy the save (\(String(cString: strerror(e))))") }
+            for (name, root) in parts where fm.fileExists(atPath: root) {
+                let to = "\(stage)/data/\(name)"
+                try? fm.removeItem(atPath: to)
                 let before = try SaveBackup.inventory([(name, root)])
                 try fm.copyItem(atPath: root, toPath: to)
                 guard try SaveBackup.inventory([(name, root)]) == before else { throw SaveBackup.Failure(text: "The game saved while it was being copied; try again") }
+                copied.append((name, to))
             }
-            copied.append((name, to))
         }
         let inv = try SaveBackup.inventory(copied)
         let m = SlotManifest(slot: n, titleID: String(cString: front_qs_title_id()).uppercased(), created: Date(), gameSaved: newest(copied.map { $0.1 }), inventory: inv)
@@ -501,7 +505,7 @@ final class QuickSettings: ObservableObject {
     @Published var shotDir = ""
     @Published var upscale = false   // MetalFX where the picture is shown larger than the game renders it
     @Published var aa = 0            // the present's anti-aliasing (DM_PAA_*)
-    @Published var edr = false       // EDR highlights (front.h mtl_present_edr)
+    @Published var edr = false       // HDR highlights (front.h mtl_present_edr_on)
     @Published var edrStrength = 0.5
     @Published var edrHeadroom: Float = 1   // the screen's potential EDR headroom, 1 = SDR
     @Published var interp = 0        // frame interpolation to 120 fps (front.h mtl_present_interp: 0 off, 1 on, 2 auto)
@@ -624,7 +628,7 @@ final class QuickSettings: ObservableObject {
         assigning = Int(front_qs_assigning())
         anisoRun = Int(mtl_aniso()); aniso = env["DM_ANISO"] != nil || d.object(forKey: optKey("aniso")) == nil ? anisoRun : d.integer(forKey: optKey("aniso"))   // unsaved: front_mac.m's 16x
         upscale = mtl_present_upscale() != 0; aa = Int(mtl_present_aa()); scale = Int(mtl_present_scale()); border = Int(mtl_present_border()); pixel = Int(mtl_present_pixel()); refreshPixel()
-        edr = mtl_present_edr() != 0; edrStrength = Double(mtl_present_edr_strength()) / 100; edrHeadroom = mtl_present_edr_headroom(); interp = Int(mtl_present_interp()); interpActive = mtl_present_interp_active() != 0
+        edr = mtl_present_edr_on() != 0; edrStrength = Double(mtl_present_edr_strength()) / 100; edrHeadroom = mtl_present_edr_headroom(); interp = Int(mtl_present_interp()); interpActive = mtl_present_interp_active() != 0
         shotDir = String(cString: front_qs_capture_folder(0)); recDir = String(cString: front_qs_capture_folder(1)); customDir = front_qs_capture_custom() != 0
         settingsPath = String(cString: front_qs_settings_path()); defaultsExist = front_qs_defaults_exist() != 0
         let kn = d.dictionary(forKey: optKey("keyNames")) as? [String: String] ?? [:], pn = d.dictionary(forKey: optKey("padNames")) as? [String: String] ?? [:]

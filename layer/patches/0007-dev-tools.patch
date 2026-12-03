@@ -12,8 +12,8 @@ Subject: dev-tools: Bench, regress and bug report tools; lint baselines
  dm/tools/tests/test_triage_report.py |  8 +++++---
  scripts/bench.py                     | 21 +++++++++++++++++----
  scripts/bug_report.py                |  4 ++--
- scripts/regress.py                   | 23 ++++++++++++++---------
- 9 files changed, 57 insertions(+), 27 deletions(-)
+ scripts/regress.py                   | 27 ++++++++++++++++-----------
+ 9 files changed, 59 insertions(+), 29 deletions(-)
 
 diff --git a/dm/gfx/tests/t_zero_depth.m b/dm/gfx/tests/t_zero_depth.m
 index 854ffc481eebd29493e9ef2f23fd8248a396f1e6..8c0583d25564a5b393740abf267b93f5d5cb9ac8 100644
@@ -29,10 +29,10 @@ index 854ffc481eebd29493e9ef2f23fd8248a396f1e6..8c0583d25564a5b393740abf267b93f5
          else for (size_t k = 0; k < poison_bytes / 4; k++) ((float *)poison.contents)[k] = .75f;
          id<MTLCommandBuffer> cb = [queue commandBuffer]; id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
 diff --git a/dm/tools/lint_c_baseline.tsv b/dm/tools/lint_c_baseline.tsv
-index 512dedc7473db47a1ec90a1b30f889bd7c62e1f0..01fc4e188785a41ffd2f5ff3271509f1fb4b2ebe 100644
+index 86b723d30c37532dd797e894952c36504cc3e91b..44ebe10ffc656bb7fddd08e166ca7b381aa58f85 100644
 --- a/dm/tools/lint_c_baseline.tsv
 +++ b/dm/tools/lint_c_baseline.tsv
-@@ -87,7 +87,7 @@ dm/host/tests/t_fpslock.c	clang-analyzer-core.NullDereference	1
+@@ -85,7 +85,7 @@ dm/host/tests/t_fpslock.c	clang-analyzer-core.NullDereference	1
  dm/host/tests/t_fs.c	bugprone-command-processor	2
  dm/host/tests/t_fs.c	clang-analyzer-unix.Stream	1
  dm/host/tests/t_fs_case.c	clang-analyzer-unix.Stream	1
@@ -42,10 +42,10 @@ index 512dedc7473db47a1ec90a1b30f889bd7c62e1f0..01fc4e188785a41ffd2f5ff3271509f1
  dm/host/tests/t_hid.c	clang-analyzer-unix.Errno	1
  dm/host/tests/t_movie_vpx.c	clang-analyzer-core.UndefinedBinaryOperatorResult	1
 diff --git a/dm/tools/tests/test_bench.py b/dm/tools/tests/test_bench.py
-index f52032886a6318bbfd1d972ada075748f9c98f89..1b6f409bb690b54db95060226cc821d26f8a7280 100644
+index c0229d5370a9a7141335ce18dd75df827b34ea7e..ad196a9619658c3f94ca56f43e37ab62f699fc2b 100644
 --- a/dm/tools/tests/test_bench.py
 +++ b/dm/tools/tests/test_bench.py
-@@ -44,6 +44,13 @@ class Bench(unittest.TestCase):
+@@ -63,6 +63,13 @@ class Bench(unittest.TestCase):
              self.assertEqual(m['sub_kinstr_draw'], 30.0)
              self.assertEqual(bench.submit_metrics(f, 20.0, 21.0), {})
  
@@ -60,7 +60,7 @@ index f52032886a6318bbfd1d972ada075748f9c98f89..1b6f409bb690b54db95060226cc821d2
          xs = list(range(1, 101))
          self.assertEqual(bench.pct(xs, 50), 50); self.assertEqual(bench.pct(xs, 99), 99); self.assertEqual(bench.pct(xs, 100), 100); self.assertIsNone(bench.pct([], 50))
 diff --git a/dm/tools/tests/test_bug_report.py b/dm/tools/tests/test_bug_report.py
-index a21e02187773566b047256de77c2d1bb804c50d7..0752e790c99b8173c0dd9e1bff86d9674e0057a9 100644
+index 5614dc59da643fd2929fbfed925aba303d08094d..69c5f6d1229ae7a7541596a8161fdd8760128dd2 100644
 --- a/dm/tools/tests/test_bug_report.py
 +++ b/dm/tools/tests/test_bug_report.py
 @@ -116,12 +116,13 @@ class BugReport(unittest.TestCase):
@@ -79,10 +79,10 @@ index a21e02187773566b047256de77c2d1bb804c50d7..0752e790c99b8173c0dd9e1bff86d967
  
      def nsp_app(self, name, tid=TID):
 diff --git a/dm/tools/tests/test_regress.py b/dm/tools/tests/test_regress.py
-index 4613f5404c13b841b034434e7ecd0341f65d8c85..6ea55b166d476ac343a1382da1efd257bcd7b985 100644
+index 6f7cf8d7e1ee3a70860b6530d220466bc407a0dd..af874025636851b8f738cf35f6a418b2c0a8448a 100644
 --- a/dm/tools/tests/test_regress.py
 +++ b/dm/tools/tests/test_regress.py
-@@ -497,16 +497,16 @@ class Regress(unittest.TestCase):
+@@ -644,16 +644,16 @@ class Regress(unittest.TestCase):
  
      def test_chain_builds_keep_their_own_cache_without_adopting_players_files(self):
          with tempfile.TemporaryDirectory() as td:
@@ -103,7 +103,7 @@ index 4613f5404c13b841b034434e7ecd0341f65d8c85..6ea55b166d476ac343a1382da1efd257
                  self.assertEqual(regress.chain_cache(NS(path=new), g), own / 'cas.db')
                  self.assertEqual(regress.chain_cache(NS(path=root / 'revision-from-before'), g), own / 'cas')   # its dmsh_build.py wants a folder
  
-@@ -689,17 +689,17 @@ out = Path(sys.argv[2]) / 'b-v'; out.mkdir(parents=True, exist_ok=True)
+@@ -836,17 +836,17 @@ out = Path(sys.argv[2]) / 'b-v'; out.mkdir(parents=True, exist_ok=True)
  
      def test_chain_key_tracks_shader_package_and_split_pairs(self):
          with tempfile.TemporaryDirectory() as td:
@@ -144,22 +144,22 @@ index 1d894a593456aca8a1c38419f4b36370b49927cf..0b2be24fd243f2ea549c46af6c451227
  
      def test_conflicts_since(self):
 diff --git a/scripts/bench.py b/scripts/bench.py
-index 13443c0db0d51c9182824749a4fab2c0211b6e0d..176e223d403f115778a4c0c0301aeb49329b6f56 100755
+index d448cc8f37081a5dcc6176332ca9b351948f1515..eb4556f284e5e6713b1886bf476c27726a18f771 100755
 --- a/scripts/bench.py
 +++ b/scripts/bench.py
 @@ -4,9 +4,9 @@
  # Variants run the same route with other settings, in turn and repeated, so two hosts or two sets of switches compare under the same load; a screenshot after the measurement
  # window of every run shows whether a variant changes the picture without stalling a measured frame.
  # Usage: python3 scripts/bench.py <id>_build folder [options]   (the folder the NSP script made with --platform mac: tools/dmhost, the rewritten modules, the extracted RomFS,
--#   shader/cache and font; the game's title ID is the folder name's start). -h lists the options. Exit code 0 when every run gave frames, 1 otherwise, 130 when interrupted,
-+#   shader.noindex/cache and font; the game's title ID is the folder name's start). -h lists the options. Exit code 0 when every run gave frames, 1 otherwise, 130 when interrupted,
+-#   shader/cache and font; the game's title ID is the folder name's start). -h lists the options. Exit code 0 when every run gave frames and its host stayed up until the run ended, 1 otherwise, 130 when interrupted,
++#   shader.noindex/cache and font; the game's title ID is the folder name's start). -h lists the options. Exit code 0 when every run gave frames and its host stayed up until the run ended, 1 otherwise, 130 when interrupted,
  #   143 when stopped by SIGTERM (either way the running host is stopped first and --lock released).
 -#   --route <name>: a route of the game's profile (dm/games/<id>/bench.tsv); the first one by default. --save <folder>: the save the route starts from (default <id>_build/run/save);
 +#   --route <name>: a route of the game's profile (dm/games/<id>/bench.tsv); the first one by default. --idle <seconds>: no route, the game left running that long (smoke tests). --save <folder>: the save the route starts from (default <id>_build/run/save);
  #   each run gets a copy, the folder itself is not changed. --variant 'label:KEY=VALUE,KEY=VALUE': a variant (repeatable; KEY host=<path> runs another host binary, msl=<folder>
  #   other Mac shader libraries, shmap=<file> another shader map (with the c1_full.tsv / cb_extent.tsv of those libraries beside it), patched=<folder> other rewritten modules,
  #   pso=<folder> another pipeline archive); without one, a single variant 'base'. --runs N: each variant N times, in turn (default 2).
-@@ -66,6 +66,13 @@ def newest(paths):   # the newest version folder (v<number>) of a glob
+@@ -67,6 +67,13 @@ def newest(paths):   # the newest version folder (v<number>) of a glob
      return vs[-1] if vs else None
  
  
@@ -173,19 +173,19 @@ index 13443c0db0d51c9182824749a4fab2c0211b6e0d..176e223d403f115778a4c0c0301aeb49
  def routes(gid):
      f = REPO / 'dm/games' / gid / 'bench.tsv'
      if not f.is_file(): return {}
-@@ -142,9 +149,10 @@ def run_one(a, gid, build, var, route, out, lock):
-     prof = build / 'profile' / gid if (build / 'profile' / gid / 'game.tsv').is_file() else REPO / 'dm/games' / gid
-     out.mkdir(parents=True, exist_ok=True); save, temp = out / 'save', out / 'temp'
-     shutil.rmtree(save, ignore_errors=True); shutil.copytree(a.save, save); temp.mkdir(exist_ok=True)
+@@ -184,9 +191,10 @@ def run_one(a, gid, build, var, route, out, lock):
+     _clean_run_dir(out)
+     shutil.copytree(a.save, save); temp.mkdir(exist_ok=True)
+     shmap = var.get('shmap') or (prof / 'shader_map.tsv' if (prof / 'shader_map.tsv').is_file() else build / 'profile' / gid / 'shader_map.tsv')
 -    env.update(DM_ROOT=str(build), DM_ROMFS=str(romfs), DM_SAVE=str(save), DM_TEMP=str(temp), DM_MSL_DIR=str(var.get('msl') or build / 'shader/cache'),
 +    env.update(DM_ROOT=str(build), DM_ROMFS=str(romfs), DM_SAVE=str(save), DM_TEMP=str(temp), DM_MSL_DIR=str(var.get('msl') or shader_folder(build) / 'cache'),
-                DM_FONT_DIR=str(build / 'font'), DM_NVN_SHMAP=str(var.get('shmap') or prof / 'shader_map.tsv'), DM_WINDOW='1', DM_AUDIO='0', DM_KEYS=route['keys'],
+                DM_FONT_DIR=str(build / 'font'), DM_NVN_SHMAP=str(shmap), DM_WINDOW='1', DM_AUDIO='0', DM_KEYS=route['keys'],
                 DM_NVN_TSV=str(out / 'frames.tsv'), DM_NVN_TSV_CALLS='0', DM_CTL=str(out / 'ctl'), DM_METAL_HUD='0' if a.no_hud else '1')
 +    if not route['keys']: env.pop('DM_KEYS')   # --idle: no scripted input
      if (build / 'pso/mac').is_dir(): env.setdefault('DM_PSO_BUNDLE', str(build / 'pso/mac'))   # the offline pipeline archive the Mac app bundles (launcher.c sets it there); without it an NVN game rebuilds every base before its first frame
      if (build / 'aoc').is_dir(): env['DM_AOC_DIR'] = str(build / 'aoc')
      archive = var.get('pso') or a.pso_archive
-@@ -310,16 +318,21 @@ def run_benchmark():
+@@ -361,16 +369,21 @@ def run_benchmark():
      ap.add_argument('--shots', type=lambda v: [float(x) for x in v.split(',')], help='screenshot times in seconds from host start, comma-separated (default: after the measurement window; in-window captures perturb timing)')
      ap.add_argument('--no-hud', action='store_true', help='no Metal performance HUD')
      ap.add_argument('--out', help='the output folder (default <id>_build/bench/<date-time>)')
@@ -209,19 +209,19 @@ index 13443c0db0d51c9182824749a4fab2c0211b6e0d..176e223d403f115778a4c0c0301aeb49
      variants = {}
      for v in a.variant or ['base:']:
 diff --git a/scripts/bug_report.py b/scripts/bug_report.py
-index 1d0c4ba0e3f8a5fa2340de714e545350673a6fdd..f883531916ca03d801faea9a06d511599ed26df5 100644
+index 24306fa48eedd3d6570b7d32e0ec73128d838d8e..b7e7accc8185e325b19672cdc490cf99b2cc4007 100644
 --- a/scripts/bug_report.py
 +++ b/scripts/bug_report.py
-@@ -37,7 +37,7 @@ ALLOWED = (
-     'the file given with --ios-log (a text file other than .keys)',
+@@ -41,7 +41,7 @@ ALLOWED = (
      '~/Library/Logs/DiagnosticReports/ crash reports (.ips, .crash) of dmhost or the app, the newest 3 of the last 7 days',
      '/Library/Logs/DiagnosticReports/ and ~/Library/Logs/DiagnosticReports/ GPU fault reports (gpuEvent-<process>-*.ips) of dmhost or the app written during this game\'s last two Mac app runs (with no Mac app log, of the last 7 days, marked as not matched), the newest 10',
+     '/Library/Logs/DiagnosticReports/ and ~/Library/Logs/DiagnosticReports/ Metal compiler crash reports (MTLCompilerService-*.ips) whose responsible process is dmhost or the app: those of this app\'s coalition, and of a host run another way during this game\'s last two Mac app runs or its build\'s host steps (with neither, of the last 7 days, marked as not matched), the newest 5',
 -    'Info.plist of the app (a few keys, or of a matching Mac .app directly in the NSP folder for its commit and shader chain stamps), game.tsv of the profile (name and build rows), dm/gfx/nvn/dmsh_chain.h, the names of the b-<V> folders in the app\'s Contents/Resources/msl/ or the build\'s shader/, shader/cache/ and shader/ios/',
 +    'Info.plist of the app (a few keys, or of a matching Mac .app directly in the NSP folder for its commit and shader chain stamps), game.tsv of the profile (name and build rows), dm/gfx/nvn/dmsh_chain.h, the names of the b-<V> folders in the app\'s Contents/Resources/msl/ or the build\'s shader.noindex/ (shader/ before it took that name), its cache/ and its ios/',
  )
  
  HEX = r'[0-9a-fA-F]'
-@@ -165,7 +165,7 @@ def shader_dirs(app, build):
+@@ -169,7 +169,7 @@ def shader_dirs(app, build):
      """Available library names only (a folder b-<chain>/ or its image b-<chain>.img, which dmsh_build.py writes); a build may retain several old chains, so none establishes the chain the player ran."""
      root = app if app else build
      app_root = app.resolve() if app else None
@@ -231,20 +231,20 @@ index 1d0c4ba0e3f8a5fa2340de714e545350673a6fdd..f883531916ca03d801faea9a06d51159
      for d in dirs:
          if d.is_symlink():
 diff --git a/scripts/regress.py b/scripts/regress.py
-index e71aec306a96be588384e4ba40f253ceca25d63f..4e8e1a6880ad8c1c92af881b22e798585a315aba 100644
+index cdb438b9a69ab880fabe3d9b5060c8393169fa0a..7b35265c4c12e481c73a9f4d1cd1b64b79610d4c 100644
 --- a/scripts/regress.py
 +++ b/scripts/regress.py
-@@ -252,7 +252,8 @@ class Game:
+@@ -279,7 +279,8 @@ class Game:
          self.name = re.sub(r'\s*\[[0-9A-Fa-f]{16}\]\s*$', '', folder.name)
          self.patched = bench.newest(build.glob('patched_v*'))
          self.ver = self.patched.name.removeprefix('patched_') if self.patched else None
 -        self.kind = 'nvn' if (build / 'shader/pkg').is_dir() else 'vk' if (build / 'shader/vk').is_dir() else 'gl' if (build / 'shader/gl').is_dir() else None
 +        self.shader = bench.shader_folder(build)
 +        self.kind = 'nvn' if (self.shader / 'pkg').is_dir() else 'vk' if (self.shader / 'vk').is_dir() else 'gl' if (self.shader / 'gl').is_dir() else None
-         # The build's own profile runs instead of dm/games' only when it is derived (the NSP script's <id>.derived.key beside it: a version the game's profile was not brought up
-         # on) or the game has no profile here (a provisional one). A provisional profile the NSP script left from before the game's profile was added would test its guesses
-         own = build / 'profile' / self.id
-@@ -272,7 +273,7 @@ class Game:
+         # The build's own profile runs instead of dm/games' only when it is derived for another version/title (not a shader-only working profile
+         # materialized from a registered dm/games profile) or the game has no profile here (a provisional one). A provisional profile the NSP script
+         # left from before the game's profile was added would test its guesses
+@@ -307,7 +308,7 @@ class Game:
          prof = self.profile_dir(tree)
          env.update(DM_GAMES_DIR=str(prof.parent), DM_GAMES_FIRST='1')
          if self.kind == 'nvn' and not (prof / 'pso_pairs.tsv').is_file():
@@ -253,20 +253,32 @@ index e71aec306a96be588384e4ba40f253ceca25d63f..4e8e1a6880ad8c1c92af881b22e79858
              if pairs.is_file(): env['DM_PSO_PAIRS'] = str(pairs)
          return env
  
-@@ -397,10 +398,10 @@ def chain_key(tree, g, tools):
+@@ -394,7 +395,7 @@ class Game:
+ 
+     def pkg_dir(self, tree):
+         self.profile_dir(tree)
+-        return self._pkg.get(getattr(tree, 'id', str(tree.path)), self.build / 'shader/pkg')
++        return self._pkg.get(getattr(tree, 'id', str(tree.path)), self.shader / 'pkg')
+ 
+     def shader_roots(self):
+         roots = [self.romfs()]
+@@ -506,12 +507,12 @@ def chain_key(tree, g, tools):
      if g.kind == 'nvn':
          v, inp = json.loads(tree.py("import sys, json; sys.path.insert(0, 'dm/gfx/tools'); import dmsh_chain as c; g = c.load_game(); print(json.dumps([c.version(), c.inputs(g)]))", g.env(tree)))
          side = digest([tree.path / 'dm/gfx/tools' / f for f in ('c1_guard.py', 'cb_extent.py', 'dmsh_mtlcache.py', 'dmsh_pch.py', 'own_compilers.py', 'tool_lock.py')] + [tree.path / 'dm/games/game.py'])
--        pkg = g.build / 'shader/pkg'
-+        pkg = shader_dir(g) / 'pkg'
+-        pkg = g.pkg_dir(tree) if hasattr(g, 'pkg_dir') else g.build / 'shader/pkg'
++        pkg = g.pkg_dir(tree) if hasattr(g, 'pkg_dir') else shader_dir(g) / 'pkg'
          sources = digest(sorted(p for p in pkg.rglob('*') if p.is_file()), root=pkg)
          pairs = g.profile_dir(tree) / 'pso_pairs.tsv'
 -        if not pairs.is_file(): pairs = g.build / 'shader/pso_pairs.tsv'
 +        if not pairs.is_file(): pairs = shader_dir(g) / 'pso_pairs.tsv'
          geo = g.profile_dir(tree) / 'geo_pairs.tsv'   # the vertex / geometry pairs that get mesh libraries (dmsh_chain.mesh_pairs), the split's copy for a profile without one
-         if not geo.is_file(): geo = g.build / 'shader/geo_pairs.tsv'
+-        if not geo.is_file(): geo = g.build / 'shader/geo_pairs.tsv'
++        if not geo.is_file(): geo = shader_dir(g) / 'geo_pairs.tsv'
          side += digest([pairs] + ([geo] if geo.is_file() else []))
-@@ -483,11 +484,15 @@ def chain_cache(tree, g):
+         if gl_cap := supplemental_gl_root(g, tree):
+             gv, gside, gsources = gl_chain_parts(tree, [gl_cap])
+@@ -592,11 +593,15 @@ def chain_cache(tree, g):
      return game_root(g) / 'cas.db'
  
  
@@ -283,19 +295,21 @@ index e71aec306a96be588384e4ba40f253ceca25d63f..4e8e1a6880ad8c1c92af881b22e79858
      largest = 0
      for p in images:
          try: largest = max(largest, p.stat().st_size)
-@@ -585,9 +590,9 @@ def chain_build_locked(tree, g, a, v, inp, key, out):
+@@ -693,11 +698,11 @@ def chain_build_locked(tree, g, a, v, inp, key, out):
+         entry = tools_dir / ('own_compilers.py' if (tools_dir / 'own_compilers.py').is_file() else 'dmsh_build.py')
          lib = out / f'b-{v}'
          if not done:
+-            pkg = g.pkg_dir(tree) if hasattr(g, 'pkg_dir') else g.build / 'shader/pkg'
++            pkg = g.pkg_dir(tree) if hasattr(g, 'pkg_dir') else shader_dir(g) / 'pkg'
              say(f'  {g.id}: chain {v} (inputs {inp}) of {tree.id}: translating the shaders ({jobs} workers) → {out}')
--            command = [sys.executable, entry, g.build / 'shader/pkg', out]
-+            command = [sys.executable, entry, shader_dir(g) / 'pkg', out]
+             command = [sys.executable, entry, pkg, out]
              if cas.suffix == '.db':
--                command = [sys.executable, REPO / 'dm/tools/shader_cache.py', '--run', '--readonly', g.build / 'shader/cache', entry, g.build / 'shader/pkg', out]
-+                command = [sys.executable, REPO / 'dm/tools/shader_cache.py', '--run', '--readonly', shader_dir(g) / 'cache', entry, shader_dir(g) / 'pkg', out]
+-                command = [sys.executable, REPO / 'dm/tools/shader_cache.py', '--run', '--readonly', g.build / 'shader/cache', entry, pkg, out]
++                command = [sys.executable, REPO / 'dm/tools/shader_cache.py', '--run', '--readonly', shader_dir(g) / 'cache', entry, pkg, out]
                  rc, paused = run_heavy(command, log, tree.path, env, a, f'{g.id} shader build')
              else:
                  tree_tar.unpack(cas, say)
-@@ -738,7 +743,7 @@ def interface_check(tree, g, out):
+@@ -867,7 +872,7 @@ def interface_check(tree, g, out):
      pipeline, and one refused pipeline fails the whole archive (GitHub issue #283). The entry points are pso_offline's: the reflection's entry (entry_z for a near = 0 game)"""
      lib = chain_lib(out); chain = shader_lib.name_of(lib)[2:]
      prof = g.profile_dir(tree)
@@ -304,7 +318,7 @@ index e71aec306a96be588384e4ba40f253ceca25d63f..4e8e1a6880ad8c1c92af881b22e79858
      po = tree.path / 'dm/gfx/tools/pso_offline.py'
      if not po.is_file(): return {'checked': 0, 'note': 'no pso_offline.py in this revision', 'bad': []}
      env = g.env(tree)
-@@ -1201,7 +1206,7 @@ def run_env(g, art, route, outdir, a):
+@@ -1307,7 +1312,7 @@ def run_env(g, art, route, outdir, a):
                 DM_WINDOW='1', DM_WINDOW_TOP='1', DM_FOCUS_KEEP='1', DM_AUDIO='0', DM_METAL_HUD='0' if a.no_hud else '1', DM_CTL=str(outdir / 'ctl'), TMPDIR=str(game_root(g) / 'tmp') + '/')
      if g.kind == 'nvn':
          env.update(DM_NVN_SHMAP=str(prof / 'shader_map.tsv'), DM_NVN_TSV=str(outdir / 'frames.tsv'), DM_NVN_TSV_CALLS='0')
