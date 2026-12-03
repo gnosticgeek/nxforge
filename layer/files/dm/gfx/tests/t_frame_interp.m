@@ -34,7 +34,7 @@ static void tick(void) {
     [g_dl metalDisplayLink:(CAMetalDisplayLink *)(id)u needsUpdate:(CAMetalDisplayLinkUpdate *)u]; }
 }
 static tex_t g_a, g_b;
-static void frames(int n) { for (int i = 0; i < n; i++) { present_enqueue(i & 1 ? &g_b : &g_a, 1. / 60, NULL, 0, NULL); tick(); tick(); } }
+static void frames(int n) { for (int i = 0; i < n; i++) { present_enqueue(i & 1 ? &g_b : &g_a, 1. / 60, NULL, 0, 0, NULL); tick(); tick(); } }
 static void *other_thread(void *arg) { (void)arg; @autoreleasepool { frames(10); } return NULL; }
 static int drain(void) {
     pthread_mutex_lock(&g_pq_mu); struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_sec += 5;
@@ -71,7 +71,7 @@ int main(void) { @autoreleasepool {
 
     // A link that calls back 80 times a second (full screen at latency 2, 0.29.1): interpolation turns off at that size, and comes back at a new size
     usleep(1100000); uint64_t m2 = g_fi_mid_n;
-    for (int i = 0; i < 120; i++) { present_enqueue(i & 1 ? &g_b : &g_a, 1. / 60, NULL, 0, NULL); tick(); usleep(12500); tick(); usleep(12500); }
+    for (int i = 0; i < 120; i++) { present_enqueue(i & 1 ? &g_b : &g_a, 1. / 60, NULL, 0, 0, NULL); tick(); usleep(12500); tick(); usleep(12500); }
     uint64_t m3 = g_fi_mid_n;
     snprintf(name, sizeof name, "a link at 80 a second turns them off (%llu in-between pictures, then %d)", (unsigned long long)(m3 - m2), g_fi_slow); CHECK(name, g_fi_slow && m3 - m2 < 100);
     frames(10); CHECK("and they stay off at that size", g_fi_mid_n == m3);

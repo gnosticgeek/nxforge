@@ -22,13 +22,14 @@ Subject: gfx-metal: Metal backend: present filters, AA, aniso floor, watchdog,
  dm/gfx/tests/t_dispatch_pipeline.m |  12 +-
  dm/gfx/tests/t_dispatch_zero.m     |   2 +-
  dm/gfx/tests/t_dlss_mfx.m          |   2 +-
+ dm/gfx/tests/t_loop_state.m        |   4 +-
  dm/gfx/tests/t_present_crop.m      | 118 ++++
  dm/gfx/tests/t_present_rescue.m    |  31 +-
  dm/gfx/tests/t_sbw.m               |  10 +
  dm/gfx/tests/t_tg_spill.m          |   2 +-
  dm/gfx/tests/t_upscaler_mfx.m      |   2 +-
  dm/gfx/tests/t_view_swizzle.m      |   2 +-
- 23 files changed, 1301 insertions(+), 141 deletions(-)
+ 24 files changed, 1303 insertions(+), 143 deletions(-)
 
 diff --git a/dm/gfx/README.md b/dm/gfx/README.md
 index 4ad653b60d029be12a4f96c18d2a7c7a908796b4..96eb6d8998725b1e75a4cdaade83fbc70490fa4f 100644
@@ -2463,6 +2464,28 @@ index 5b365c986432ffe3d13739e72fc44f415e4b9117..f1fcd3632c6e382445b2da30080fb0c8
  }
  static void fill(id<MTLTexture> t, MTLClearColor c, int depth) {
      id<MTLCommandBuffer> cb = q_cb(); MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+diff --git a/dm/gfx/tests/t_loop_state.m b/dm/gfx/tests/t_loop_state.m
+index 128bf3063bf6a3420511ea03a6d9bd65279c5a4d..a6932f41bf90a96e7a978f0e64edf99280de84af 100644
+--- a/dm/gfx/tests/t_loop_state.m
++++ b/dm/gfx/tests/t_loop_state.m
+@@ -107,7 +107,7 @@ static void test_ubd_sbuf_dispatch(void) {
+     S.ssbo[5][0] = (p_bind_buf){.addr = dst_addr, .size = 256};
+     S.cprog = &pq;
+     p_dispatch dp = {.x = 1, .y = 1, .z = 1};
+-    dispatch(&dp);
++    dispatch(&dp, NULL);
+     CHECK(g_nubd == 0, "dispatch landed deferred OP_UPDATE_UB before NVN_RB_SBUFQ kernel");
+     uint64_t fq = mtl_sub_commit();
+     CHECK(mtl_wait(fq, 5000000000ull), "SBUFQ submission completed");
+@@ -128,7 +128,7 @@ static void test_ubd_sbuf_dispatch(void) {
+     S.ubo[5][0] = (p_bind_buf){.addr = ubo_addr, .size = 256};
+     S.ssbo[5][0] = (p_bind_buf){.addr = dst_addr, .size = 256};
+     S.cprog = &pu;
+-    dispatch(&dp);
++    dispatch(&dp, NULL);
+     CHECK(g_nubd == 0, "dispatch landed deferred OP_UPDATE_UB before NVN_RB_SBUFU kernel");
+     uint64_t fu = mtl_sub_commit();
+     CHECK(mtl_wait(fu, 5000000000ull), "SBUFU submission completed");
 diff --git a/dm/gfx/tests/t_present_crop.m b/dm/gfx/tests/t_present_crop.m
 index aeda1d42d5b6167d1814d049bca5f52a0da237e7..6f1f8224c65f6126771e67a975131e17f9b82417 100644
 --- a/dm/gfx/tests/t_present_crop.m
