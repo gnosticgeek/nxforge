@@ -2,6 +2,10 @@
 
 NXForge releases are tagged `vX.Y.Z` on `main` ([UPSTREAM.md](UPSTREAM.md#versions) has the rules). Each entry lists what NXForge adds on top of [nxnative](https://github.com/seedds/nxnative); upstream's own changes come in through the merges it names.
 
+## 0.66.1 (2026-12-07)
+
+- Ocarina of Time on a screen taller than 16:9 (a MacBook's 16:10): the 3D view no longer jumps in zoom when the camera zooms, and the Threads of Time and Key Items menus are shaded to the screen's edges. Upstream nxnative PR #3769 (7c00eae), carried as patch 0046 until the next engine move. Rebuild Ocarina of Time to get it.
+
 ## 0.66.0 (2026-12-03)
 
 - **The engine moves to the newest nxnative** (upstream `c2350dae`, 795 commits past the last pin `2d0773f4`). For Ocarina of Time: more of the HUD and menus fit taller screens (16:10 and Auto on a MacBook), upstream's own screen-shape stubs (#3037) now that they landed, a steadier frame step after a step down, and thousands more prewarm rows from players' runs. For Mario Kart World: more prewarm seeds. Also: HDR output and frame generation (below), Rumble strength up to 16, and many replay and shader speed-ups.
