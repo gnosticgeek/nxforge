@@ -2,8 +2,8 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Sun, 6 Dec 2026 22:48:16 +0800
 Subject: upstream-pr-3769: Ocarina of Time on a taller screen keeps each
- view's widened angle (no zoom jumps) and shades its menus to the edges
- (nxnative 7c00eae)
+ view's widened angle (no zoom jumps), safely across threads, and shades its
+ menus to the edges (nxnative 7c00eae, 4c65dde #3827)
 
 Fix two taller-than-16:9 (DM_SCREEN_ASPECT) bugs on Ocarina of Time v131072:
 
@@ -28,13 +28,13 @@ lint_python --against origin/main.
 Co-authored-by: Timur Sharifianov <8327460+Scvairy@users.noreply.github.com>
 ---
  dm/games/0400486024DEC000/README.md         |   4 +-
- dm/games/0400486024DEC000/patches.py        | 174 ++++++----
+ dm/games/0400486024DEC000/patches.py        | 179 ++++----
  dm/games/0400486024DEC000/shape_anchor.c    |  30 +-
- dm/tools/tests/test_ocarina_screen_shape.py | 351 +++++++++++++++++++-
- 4 files changed, 476 insertions(+), 83 deletions(-)
+ dm/tools/tests/test_ocarina_screen_shape.py | 443 +++++++++++++++++++-
+ 4 files changed, 573 insertions(+), 83 deletions(-)
 
 diff --git a/dm/games/0400486024DEC000/README.md b/dm/games/0400486024DEC000/README.md
-index f1155b26069dd8ed6135c210a7c5db8ea670357f..4d139adca52204baae4a2a04680ef6d3f2501796 100644
+index f1155b26069dd8ed6135c210a7c5db8ea670357f..f6cd2188b9ad89afb3efe9467cbe477e14ec54b9 100644
 --- a/dm/games/0400486024DEC000/README.md
 +++ b/dm/games/0400486024DEC000/README.md
 @@ -26,11 +26,11 @@ On v131072, `DM_SCREEN_ASPECT` (1.3 to 1.77, e.g. `1.6` for 16:10 or `1.333` for
@@ -47,15 +47,15 @@ index f1155b26069dd8ed6135c210a7c5db8ea670357f..4d139adca52204baae4a2a04680ef6d3
  The movies (`movie draw`, `main+0x3b5c710`: the title screen's background and the opening): the draw's viewport is the whole frame buffer, so the 16:9 movie filled a taller frame, 1.33x taller at 4:3 (the title's moon an oval). At `+0x64`, after the viewport is built and before `main+0x2846e0` applies it (viewport and scissor), a rect taller than 16:9 becomes 16:9 about its centre, with black above and below; the art keeps its shape as the menu backgrounds do. The title's moon, height / width (3 frames each): 4:3 1.27 to 1.33 before, 0.98 to 1.01 after; 16:10 1.09 to 1.12 before, 0.99 to 1.01 after; 3:2 0.99 to 1.01 after; 16:9 0.99 to 1.01.
  
 -**3D view.** On a taller screen, the three projection stubs (`perspective proj`, `camera update`, `device proj`) update `sead::PerspectiveProjection` in place for ~16:9 projections (`|aspect - 16/9| <= 0.01`) before reloading `tan` and `aspect` to build the matrix: `+0xb0` (`aspect`) takes the screen ratio `r` (`state +0x58`), and when Vert+ is active (`state +0x60 > 0`, the default; `DM_SCREEN_FOV=off` sets `-1.0` for Hor-) `+0xac` (`tan`), `+0xa4`/`+0xa8` (`sin`/`cos`), and `+0xa0` (`fovy = 2 * atan(tan * k)`) are updated too, with a 64-entry ring of widened `fovy` bit patterns (`state +0x2fc/+0x300..+0x3fc`) guarding against double-widening if a widened `fovy` is copied into another 16:9 projection. Before this fix, `47578ded` changed only the matrix-builder registers while leaving the stored object at 16:9, so `camera update` (`main+0x33ab44`/`0x33ab64`) and the scene view (`main+0x235be0`, `tanf` at `main+0x237468`) culled and fitted sun shadows with the 16:9 frustum: objects popped at the top and bottom edges and the ground turned dark in shadow past a line ([issue #3202](https://github.com/seedds/nxnative/issues/3202), [PR #3209](https://github.com/seedds/nxnative/pull/3209)). Verified headless on `Mac18,5` (macOS 27.2.1, Xcode 27.2, cached chain `13b3bdb97e7e`, Kakariko Village default, pitched-up and pitched-down views, 2026-11-23): pre-fix `47578ded` at 4:3 reproduced both the bottom-edge culling/dark band and the pitched-down dark shadow line across the steps; after the fix, `16:10` (`2560x1600`) and `4:3` (`2560x1920`) both preserved exact 16:9 horizontal framing with extra vertical view and clean shadows/culling at all edges, `DM_SCREEN_FOV=off` at 16:10 showed Hor- framing, and `16:9` was unchanged. Physical iPad and iPhone Duo verification remain pending.
-+**3D view.** On a taller screen, the three projection stubs (`perspective proj`, `camera update`, `device proj`) update `sead::PerspectiveProjection` in place for ~16:9 projections (`|aspect - 16/9| <= 0.01`) before reloading `tan` and `aspect` to build the matrix: `+0xb0` (`aspect`) takes the screen ratio `r` (`state +0x58`), and when Vert+ is active (`state +0x60 > 0`, the default; `DM_SCREEN_FOV=off` sets `-1.0` for Hor-) `+0xac` (`tan`), `+0xa4`/`+0xa8` (`sin`/`cos`), and `+0xa0` (`fovy = 2 * atan(tan * k)`) are updated too; the stubs also enter the helper for a projection already at `r`. Whether a projection is already widened is kept per view: a 64-slot move-to-front LRU table at `state +0x400..+0x7ff` holds each widened view's pointer and the `fovy` and `tan` it was given (active views stay hot and return on their own slot with zero writes when already MRU, while transient views evict only the LRU tail). A view is widened again only when its angle is not one a populated slot holds; a view at `r` with no slot is a copy of a widened one and is left alone. Until 2026-12-05 the guard was the aspect (`!= 16:9` meant widened) and a global ring of 64 widened `fovy` values, which failed both ways at random at 16:10, in play and cutscenes: `sead`'s `setFovy` (`main+0x3485b70`) writes the angle but not the aspect, so an angle set again on a view already at `r` was drawn unwidened (about 11% closer), and once other views pushed a view's `fovy` out of the ring it was widened twice. The 3D view jumped between zoom levels. Before this fix, `47578ded` changed only the matrix-builder registers while leaving the stored object at 16:9, so `camera update` (`main+0x33ab44`/`0x33ab64`) and the scene view (`main+0x235be0`, `tanf` at `main+0x237468`) culled and fitted sun shadows with the 16:9 frustum: objects popped at the top and bottom edges and the ground turned dark in shadow past a line ([issue #3202](https://github.com/seedds/nxnative/issues/3202), [PR #3209](https://github.com/seedds/nxnative/pull/3209)). Verified headless on `Mac18,5` (macOS 27.2.1, Xcode 27.2, cached chain `13b3bdb97e7e`, Kakariko Village default, pitched-up and pitched-down views, 2026-11-23): pre-fix `47578ded` at 4:3 reproduced both the bottom-edge culling/dark band and the pitched-down dark shadow line across the steps; after the fix, `16:10` (`2560x1600`) and `4:3` (`2560x1920`) both preserved exact 16:9 horizontal framing with extra vertical view and clean shadows/culling at all edges, `DM_SCREEN_FOV=off` at 16:10 showed Hor- framing, and `16:9` was unchanged. Physical iPad and iPhone Duo verification remain pending.
++**3D view.** On a taller screen, the three projection stubs (`perspective proj`, `camera update`, `device proj`) update `sead::PerspectiveProjection` in place for ~16:9 projections (`|aspect - 16/9| <= 0.01`) before reloading `tan` and `aspect` to build the matrix: `+0xb0` (`aspect`) takes the screen ratio `r` (`state +0x58`), and when Vert+ is active (`state +0x60 > 0`, the default; `DM_SCREEN_FOV=off` sets `-1.0` for Hor-) `+0xac` (`tan`), `+0xa4`/`+0xa8` (`sin`/`cos`), and `+0xa0` (`fovy = 2 * atan(tan * k)`) are updated too; the stubs also enter the helper for a projection already at `r`. Whether a projection is already widened is kept per view: a 64-slot move-to-front LRU table at `state +0x400..+0x7ff` holds each widened view's pointer and the `fovy` and `tan` it was given (active views stay hot and return on their own slot with zero table writes when already MRU, while transient views evict only the LRU tail), serialized by a leaf ARMv8.0 spinlock (`ldaxr`/`stlxr` + `yield`, `stlr wzr` on exit) at `state +0x3fc`. Without that lock, `camera update` and `device proj` running across main and worker threads raced on the move-to-front shifts, the 70-instruction gap between writing `slot[0].view` and `slot[0].(fovy, tan)`, and concurrent in-place widening of a dirty projection, causing random single-frame double-widened (`k×`) FOV flickers in gameplay ([issue #3827](https://github.com/seedds/nxnative/issues/3827)). A view is widened again only when its angle is not one a populated slot holds; a view at `r` with no slot is a copy of a widened one and is left alone. Until 2026-12-05 the guard was the aspect (`!= 16:9` meant widened) and a global ring of 64 widened `fovy` values, which failed both ways at random at 16:10, in play and cutscenes: `sead`'s `setFovy` (`main+0x3485b70`) writes the angle but not the aspect, so an angle set again on a view already at `r` was drawn unwidened (about 11% closer), and once other views pushed a view's `fovy` out of the ring it was widened twice. The 3D view jumped between zoom levels. Before this fix, `47578ded` changed only the matrix-builder registers while leaving the stored object at 16:9, so `camera update` (`main+0x33ab44`/`0x33ab64`) and the scene view (`main+0x235be0`, `tanf` at `main+0x237468`) culled and fitted sun shadows with the 16:9 frustum: objects popped at the top and bottom edges and the ground turned dark in shadow past a line ([issue #3202](https://github.com/seedds/nxnative/issues/3202), [PR #3209](https://github.com/seedds/nxnative/pull/3209)). Verified headless on `Mac18,5` (macOS 27.2.1, Xcode 27.2, cached chain `13b3bdb97e7e`, Kakariko Village default, pitched-up and pitched-down views, 2026-11-23): pre-fix `47578ded` at 4:3 reproduced both the bottom-edge culling/dark band and the pitched-down dark shadow line across the steps; after the fix, `16:10` (`2560x1600`) and `4:3` (`2560x1920`) both preserved exact 16:9 horizontal framing with extra vertical view and clean shadows/culling at all edges, `DM_SCREEN_FOV=off` at 16:10 showed Hor- framing, and `16:9` was unchanged. Physical iPad and iPhone Duo verification remain pending.
  
  Verified on the Mac (v131072, Kokiri/Goron City gameplay): `16:9` (`0`, `2560x1440`), `16:10` (`1.6`, `2560x1600`), and `4:3` (`1.333`, `2560x1920`) all keep `heart1` at `68x33` (`h/w = 0.485`, shifted vertically by half the extra height) with unstretched HUD widgets and Vert+ 3D framing.
  
 diff --git a/dm/games/0400486024DEC000/patches.py b/dm/games/0400486024DEC000/patches.py
-index 1077dc0accbae8dc0256087a047f82057fdfd86f..31c234f5709f5361b80f4c2c0df9384823d95bbb 100644
+index 1077dc0accbae8dc0256087a047f82057fdfd86f..7fa1e73310ec7a87f8af2fb334c97ed551ff09b2 100644
 --- a/dm/games/0400486024DEC000/patches.py
 +++ b/dm/games/0400486024DEC000/patches.py
-@@ -227,59 +227,90 @@ drs_controller = (   # drs_stub.s, assembled with clang; x0 the controller, x16
+@@ -227,59 +227,94 @@ drs_controller = (   # drs_stub.s, assembled with clang; x0 the controller, x16
      0x2a0203e0, 0xd65f03c0)                                                                           # or stay
  # shape_anchor.c built with the command in its header comment (__text words, little-endian hex)
  _shape_anchor = (
@@ -172,17 +172,20 @@ index 1077dc0accbae8dc0256087a047f82057fdfd86f..31c234f5709f5361b80f4c2c0df93848
 +    '31018052f4feff17')
 +
 +# Per-view Vert+ helper for sead::PerspectiveProjection (x8 = proj, x16 = state; x9..x12, x17, s0..s5, nzcv free).
-+# Keeps 64 move-to-front LRU slots of {u64 view, f32 fovy, f32 tan} packed from state +0x400 (MRU) to +0x7ff (LRU);
-+# first zero view ends the populated prefix. Steady-state hits at slot 0 return with zero writes; evictions drop slot 63.
++# Serialized by a leaf ARMv8.0 spinlock (ldaxr/stlxr + yield, stlr wzr on exit) at state +0x3fc because camera update
++# and device proj run concurrently across main and worker threads. Keeps 64 move-to-front LRU slots of
++# {u64 view, f32 fovy, f32 tan} packed from state +0x400 (MRU) to +0x7ff (LRU); first zero view ends the populated
++# prefix. Steady-state hits at slot 0 return with zero table writes; evictions drop slot 63.
 +proj_apply_body = (
-+    0xbd40b105, 0xbd405a00, 0xbd00b100, 0xbd406200, 0x1e202008, 0x54000ded,                           # s5 = old aspect; aspect = r; tol <= 0 (Hor-): ret
-+    0xbd40a103, 0xbd40ad04, 0x1e202088, 0x54000d6d,                                                   # s3 = fovy, s4 = tan; tan <= 0 or NaN: ret
++    0x910ff20a, 0x5280002c, 0x885ffd49, 0x35000069, 0x8809fd4c, 0x34000069, 0xd503203f, 0x17fffffb,   # acquire spinlock at state +0x3fc (ldaxr/stlxr + yield)
++    0xbd40b105, 0xbd405a00, 0xbd00b100, 0xbd406200, 0x1e202008, 0x54000ded,                           # s5 = old aspect; aspect = r; tol <= 0 (Hor-): unlock & ret
++    0xbd40a103, 0xbd40ad04, 0x1e202088, 0x54000d6d,                                                   # s3 = fovy, s4 = tan; tan <= 0 or NaN: unlock & ret
 +    0x9110020a, 0x9120020c, 0xaa0a03eb,                                                               # x10 = state+0x400 (MRU), x12 = state+0x800, x11 = x10
 +    0xf9400169, 0xeb08013f, 0x54000140, 0xb40000a9, 0x9100416b, 0xeb0c017f, 0x54ffff41, 0xd100418b,   # find view == x8 (hit), view == 0 (miss), or evict slot[63]
-+    0xbd405a01, 0x1e2120a0, 0x54000ba0, 0x1400000f,                                                   # miss: old aspect == r -> untracked view, leave alone; else promote
++    0xbd405a01, 0x1e2120a0, 0x54000ba0, 0x1400000f,                                                   # miss: old aspect == r -> untracked view, unlock & ret; else promote
 +    0x2d410961, 0x1e232020, 0x54000060, 0x1e242040, 0x54000141,                                       # hit: check own slot's (fovy, tan) first; changed -> promote & widen
-+    0xeb0a017f, 0x54000aa0,                                                                           # steady state at slot[0] (MRU): zero-write fast return
-+    0xa9ff4569, 0xa9014569, 0xeb0a017f, 0x54ffffa1, 0xf9000148, 0x2d010941, 0xd65f03c0,               # steady state at slot[i>0]: shift [0..i-1] -> [1..i], write MRU, ret
++    0xeb0a017f, 0x54000aa0,                                                                           # steady state at slot[0] (MRU): zero-write fast unlock & ret
++    0xa9ff4569, 0xa9014569, 0xeb0a017f, 0x54ffffa1, 0xf9000148, 0x2d010941, 0x1400004e,               # steady state at slot[i>0]: shift [0..i-1] -> [1..i], write MRU, unlock & ret
 +    0xeb0a017f, 0x540000a0, 0xa9ff4569, 0xa9014569, 0xeb0a017f, 0x54ffffa1, 0xf9000148,               # promote into slot[0]: shift [0..x11-16], slot[0].view = x8
 +    0x9100414b, 0xeb0c017f, 0x54000140, 0xf9400169, 0xb4000109,                                       # scan populated slot[1..63] (stop on view == 0) for copied angle
 +    0x2d410961, 0x1e232020, 0x540007c0, 0x1e242040, 0x54000780, 0x9100416b, 0x17fffff6,               # match fovy or tan -> record in slot[0] without double-widening
@@ -195,11 +198,12 @@ index 1077dc0accbae8dc0256087a047f82057fdfd86f..31c234f5709f5361b80f4c2c0df93848
 +    0x1e200801, 0x529e1a31, 0x72a7b491, 0x1e270223, 0x528370b1, 0x72b7c1d1, 0x1e270224, 0x1f011063,   # odd degree-7 minimax polynomial in z = x^2
 +    0x52924bf1, 0x72a7c991, 0x1e270224, 0x1f011063, 0x52954551, 0x72b7d551, 0x1e270224, 0x1f011063,
 +    0x1e210863, 0x1f000063, 0x1e232842, 0x1e222842, 0xbd00a102,                                       # fovy' = 2 * atan(tan'); str fovy', [x8, #0xa0]
-+    0xbd40a103, 0xbd40ad04, 0x2d011143, 0xd65f03c0)                                                   # record (fovy', tan') in slot[0] + 8; ret
++    0xbd40a103, 0xbd40ad04, 0x2d011143,                                                               # record (fovy', tan') in slot[0] + 8
++    0x910ff20a, 0x889ffd5f, 0xd65f03c0)                                                               # release spinlock at state +0x3fc (stlr wzr); ret
  
  screen_shape_functions = {
      'graphics init': {'size': 0x570, 'fingerprints': ['f2c5558922a471ab585d374cc9293013d48da1562d43169367efdc8ea90a3fe8']},   # main+0x1202ce0
-@@ -383,30 +414,26 @@ def screen_shape(ctx):
+@@ -383,30 +418,27 @@ def screen_shape(ctx):
      fs_put(vo_site, [B(vo_site, start)], 'Layout view ortho height scaled by (16/9) / aspect when screen aspect is active')
  
      # The 3D projections (sead::PerspectiveProjection: fovy +0xa0, sin/cos/tan of fovy/2 at +0xa4..+0xac, aspect +0xb0).
@@ -218,11 +222,12 @@ index 1077dc0accbae8dc0256087a047f82057fdfd86f..31c234f5709f5361b80f4c2c0df93848
 -    # Fast path (16:9 or non-16:9 projection, including NaN) uses only x16/x17/s0-s2/nzcv with no stack traffic; slow path saves
 -    # x8..x12 and x30 around the shared leaf helper (s0..s5, x16, x17, nzcv are free at all three sites).
 +    # - Whether a view is widened already is kept per view in a 64-slot move-to-front LRU table at state +0x400..+0x7ff of
-+    #   {view, fovy, tan} as the helper last left them (populated entries packed from slot 0 upward, ending at view == 0).
-+    #   A steady-state hit checks its own slot first (zero writes when already MRU); an angle change (sead's setFovy writes
-+    #   fovy/sin/cos/tan, not the aspect) promotes the view and widens it unless another populated slot holds that widened fovy
-+    #   or tan (copied widened angle). Active views stay hot so transient projections evict only the LRU tail (slot 63).
-+    #   A view at r without a slot is left alone.
++    #   {view, fovy, tan} as the helper last left them (populated entries packed from slot 0 upward, ending at view == 0),
++    #   serialized by a leaf ARMv8.0 spinlock at state +0x3fc (camera update and device proj run across main and worker threads;
++    #   issue #3827). A steady-state hit checks its own slot first (zero table writes when already MRU); an angle change (sead's
++    #   setFovy writes fovy/sin/cos/tan, not the aspect) promotes the view and widens it unless another populated slot holds
++    #   that widened fovy or tan (copied widened angle). Active views stay hot so transient projections evict only the LRU tail
++    #   (slot 63). A view at r without a slot is left alone.
 +    #   The earlier guard keyed on aspect != 16:9 and a 64-entry ring of fovy values shared by all views: an angle set again
 +    #   after the aspect had become r was drawn unwidened (11% narrower at 16:10), and a widened angle evicted from the ring by
 +    #   other views' updates was widened twice, so the 3D view jumped between the two at random.
@@ -245,7 +250,7 @@ index 1077dc0accbae8dc0256087a047f82057fdfd86f..31c234f5709f5361b80f4c2c0df93848
          emit(w)
      for key, off, orig_hex, base, what in (
              ('perspective proj', 0x000, '0084552d', 0, 'sead::PerspectiveProjection::doUpdateMatrixImpl_ (ldp s0, s1, [x0, #0xac])'),
-@@ -416,8 +443,9 @@ def screen_shape(ctx):
+@@ -416,8 +448,9 @@ def screen_shape(ctx):
          fs_site(site, orig_hex)
          start = here()
          emit(ADRP(16, here(), FS_STATE_OFF))
@@ -326,7 +331,7 @@ index 5cc88af1ed552e21e87cff92d3feeecfa564a72b..fad590ffa809e785f1055ae3d9f31a58
      }
      else if (action == MINIMAP && t[0] > 1000.0f) {
 diff --git a/dm/tools/tests/test_ocarina_screen_shape.py b/dm/tools/tests/test_ocarina_screen_shape.py
-index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff293d3e117 100644
+index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..4e64bf8489498bd11d0ad6b9c1f97a7ba9d74af8 100644
 --- a/dm/tools/tests/test_ocarina_screen_shape.py
 +++ b/dm/tools/tests/test_ocarina_screen_shape.py
 @@ -7,8 +7,12 @@ import importlib
@@ -382,15 +387,23 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
 -    def update(self, key, *, oh=1200, tol=0.01, sp=None):
 -        proj = self.frame + 0x200
 +    def reset(self):
-+        # the 64 move-to-front LRU per-view slots (+0x400..+0x7ff)
-+        self.u.mem_write(self.state + 0x400, b'\0' * 0x400)
++        # the spinlock (+0x3fc) and 64 move-to-front LRU per-view slots (+0x400..+0x7ff)
++        self.u.mem_write(self.state + 0x3fc, b'\0' * 0x404)
 +
 +    def update(self, key, *, oh=1200, tol=0.01, sp=None, proj=None):
 +        proj = self.frame + 0x200 if proj is None else proj
          r = 1920.0 / oh if oh else 0.0
          k = (16.0 / 9.0) / r if oh else 0.0
          self.u.mem_write(self.state + 0x48, struct.pack('<I', oh))
-@@ -359,15 +393,15 @@ class ProjectionFields(Arm64ScreenShape):
+@@ -340,6 +374,7 @@ class ProjectionFields(Arm64ScreenShape):
+         site = self.base + FUNCTIONS[key] + off
+         self.u.emu_start(site, site + 4, count=2000)
+         self.assertEqual(self.u.reg_read(self.arm.UC_ARM64_REG_PC), site + 4)
++        self.assertEqual(struct.unpack('<I', self.u.mem_read(self.state + 0x3fc, 4))[0], 0)
+         stored = struct.unpack('<5f', self.u.mem_read(proj + 0xa0, 20))
+         loaded = tuple(struct.unpack('<f', struct.pack('<I', self.u.reg_read(getattr(self.arm, 'UC_ARM64_REG_' + r)) & 0xffffffff))[0] for r in loads)
+         if not math.isnan(stored[4]):
+@@ -359,15 +394,15 @@ class ProjectionFields(Arm64ScreenShape):
                  exp = (2 * exp_h, math.sin(exp_h), math.cos(exp_h), exp_tan, r)
                  for key in ('perspective proj', 'camera update', 'device proj'):
                      with self.subTest(oh=oh, deg=deg, key=key):
@@ -409,7 +422,7 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
  
      def test_copied_widened_fovy_does_not_double_widen(self):
          proj = self.frame + 0x200
-@@ -380,6 +414,69 @@ class ProjectionFields(Arm64ScreenShape):
+@@ -380,6 +415,69 @@ class ProjectionFields(Arm64ScreenShape):
          self.assertAlmostEqual(second[3], widened[3], places=5)
          self.assertAlmostEqual(second[4], 1920.0 / 1440, places=6)
  
@@ -479,7 +492,7 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
      def test_fov_off_sets_aspect_only_hor_minus(self):
          proj = self.frame + 0x200
          for key in ('perspective proj', 'camera update', 'device proj'):
-@@ -403,7 +500,7 @@ class ProjectionFields(Arm64ScreenShape):
+@@ -403,7 +501,7 @@ class ProjectionFields(Arm64ScreenShape):
          proj = self.frame + 0x200
          for key, base_reg in (('perspective proj', 'X0'), ('camera update', 'X2'), ('device proj', 'X0')):
              with self.subTest(key=key):
@@ -488,7 +501,7 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
                  self.set_fovy(proj, 0.8, 16.0 / 9.0)
                  gprs = [f'X{i}' for i in range(31) if i not in (16, 17) and f'X{i}' != base_reg]
                  sentinels = {r: 0x1122334455660000 + i for i, r in enumerate(gprs)}
-@@ -419,5 +516,247 @@ class ProjectionFields(Arm64ScreenShape):
+@@ -419,5 +517,338 @@ class ProjectionFields(Arm64ScreenShape):
                      self.assertEqual(self.u.reg_read(getattr(self.arm, 'UC_ARM64_REG_' + r)), v, r)
  
  
@@ -523,6 +536,8 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
 +        c_src = r'''
 +#include <assert.h>
 +#include <math.h>
++#include <pthread.h>
++#include <stdatomic.h>
 +#include <stdint.h>
 +#include <stdio.h>
 +#include <string.h>
@@ -652,6 +667,94 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
 +    call_proj_apply(&p, st);
 +    assert(p.fovy == hor.fovy && p.s == hor.s && p.c == hor.c && p.t == hor.t);
 +    assert(approx(p.aspect, 1.6f, 1e-6f));
++    uint32_t lock = 1;
++    memcpy(&lock, st + 0x3fc, 4);
++    assert(lock == 0);
++}
++
++struct race_ctx {
++    uint8_t *st;
++    struct proj_obj *other;
++    _Atomic int stop;
++};
++
++static void *race_other_worker(void *arg) {
++    struct race_ctx *ctx = (struct race_ctx *)arg;
++    int i = 0;
++    while (!atomic_load_explicit(&ctx->stop, memory_order_relaxed)) {
++        float deg = 35.0f + (float)(i++ & 63) * 0.25f;
++        set_fovy(ctx->other, deg * (float)(M_PI / 180.0), 16.0f / 9.0f);
++        call_proj_apply(ctx->other, ctx->st);
++    }
++    return NULL;
++}
++
++struct shared_race_ctx {
++    uint8_t *st;
++    struct proj_obj *shared;
++    _Atomic int epoch;
++    _Atomic int done;
++    _Atomic int stop;
++};
++
++static void *race_shared_worker(void *arg) {
++    struct shared_race_ctx *ctx = (struct shared_race_ctx *)arg;
++    int seen = 0;
++    while (!atomic_load_explicit(&ctx->stop, memory_order_acquire)) {
++        int e = atomic_load_explicit(&ctx->epoch, memory_order_acquire);
++        if (e == seen) continue;
++        seen = e;
++        call_proj_apply(ctx->shared, ctx->st);
++        atomic_store_explicit(&ctx->done, e, memory_order_release);
++    }
++    return NULL;
++}
++
++static void test_proj_apply_concurrent(void) {
++    _Alignas(16) static uint8_t st[0x1000];
++    static struct proj_obj cam_main, cam_other, shared;
++    uint32_t oh = 1344;
++    float r = 1920.0f / (float)oh, k = (16.0f / 9.0f) / r;
++
++    // 8a. Distinct views updated concurrently must never corrupt slot[0] and double-widen cam_main (issue #3827).
++    init_state(st, oh, 0.01f);
++    float base_fovy = 50.0f * (float)(M_PI / 180.0);
++    float exp_t = tanf(0.5f * base_fovy) * k;
++    struct race_ctx rctx = { .st = st, .other = &cam_other, .stop = 0 };
++    pthread_t th;
++    assert(pthread_create(&th, NULL, race_other_worker, &rctx) == 0);
++    for (int i = 0; i < 200000; i++) {
++        set_fovy(&cam_main, base_fovy, 16.0f / 9.0f);
++        call_proj_apply(&cam_main, st);
++        call_proj_apply(&cam_main, st);
++        assert(approx(cam_main.t, exp_t, 1e-5f));
++        assert(approx(cam_main.aspect, r, 1e-6f));
++    }
++    atomic_store_explicit(&rctx.stop, 1, memory_order_relaxed);
++    assert(pthread_join(th, NULL) == 0);
++    uint32_t lock = 1;
++    memcpy(&lock, st + 0x3fc, 4);
++    assert(lock == 0);
++
++    // 8b. Two threads racing on the same freshly-dirtied projection must widen it once, never twice.
++    init_state(st, oh, 0.01f);
++    struct shared_race_ctx sctx = { .st = st, .shared = &shared, .epoch = 0, .done = 0, .stop = 0 };
++    assert(pthread_create(&th, NULL, race_shared_worker, &sctx) == 0);
++    for (int i = 1; i <= 50000; i++) {
++        float deg = 40.0f + (float)(i & 31) * 0.5f;
++        float fovy = deg * (float)(M_PI / 180.0);
++        float want_t = tanf(0.5f * fovy) * k;
++        set_fovy(&shared, fovy, 16.0f / 9.0f);
++        atomic_store_explicit(&sctx.epoch, i, memory_order_release);
++        call_proj_apply(&shared, st);
++        while (atomic_load_explicit(&sctx.done, memory_order_acquire) != i) {}
++        assert(approx(shared.t, want_t, 1e-5f));
++        assert(approx(shared.aspect, r, 1e-6f));
++    }
++    atomic_store_explicit(&sctx.stop, 1, memory_order_release);
++    assert(pthread_join(th, NULL) == 0);
++    memcpy(&lock, st + 0x3fc, 4);
++    assert(lock == 0);
 +}
 +
 +static void run_anchor(const char *title, uint32_t count, uint32_t idx, const char *name,
@@ -719,6 +822,7 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
 +
 +int main(void) {
 +    test_proj_apply();
++    test_proj_apply_concurrent();
 +    test_shape_anchor();
 +    puts("OK");
 +    return 0;
@@ -729,7 +833,7 @@ index b50b38cf8104b560e7a86f60b6547b3e23b99ea7..efd1d205aac2e359634fab6453ac8ff2
 +            (t / 'stub.s').write_text(asm_src)
 +            (t / 'main.c').write_text(c_src)
 +            exe = t / 'test_screen_shape'
-+            subprocess.check_call(['clang', '-O2', str(t / 'stub.s'), str(t / 'main.c'), '-lm', '-o', str(exe)])
++            subprocess.check_call(['clang', '-O2', '-pthread', str(t / 'stub.s'), str(t / 'main.c'), '-lm', '-o', str(exe)])
 +            out = subprocess.check_output([str(exe)], text=True)
 +            self.assertEqual(out.strip(), 'OK')
 +

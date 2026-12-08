@@ -4,7 +4,7 @@ NXForge releases are tagged `vX.Y.Z` on `main` ([UPSTREAM.md](UPSTREAM.md#versio
 
 ## 0.66.1 (2026-12-07)
 
-- Ocarina of Time on a screen taller than 16:9 (a MacBook's 16:10): the 3D view no longer jumps in zoom when the camera zooms, and the Threads of Time and Key Items menus are shaded to the screen's edges. Upstream nxnative PR #3769 (7c00eae), carried as patch 0046 until the next engine move. Rebuild Ocarina of Time to get it.
+- Ocarina of Time on a screen taller than 16:9 (a MacBook's 16:10): the 3D view no longer jumps in zoom when the camera zooms, and the Threads of Time and Key Items menus are shaded to the screen's edges. A follow-up keeps the widening correct when the game updates its cameras on several threads at once. Upstream nxnative PRs #3769 (7c00eae) and #3827 (4c65dde), carried as patch 0046 until the next engine move. Rebuild Ocarina of Time to get it.
 
 ## 0.66.0 (2026-12-03)
 
