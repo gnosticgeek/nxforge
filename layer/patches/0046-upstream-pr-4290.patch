@@ -1,0 +1,279 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Tue, 22 Dec 2026 09:08:43 +0000
+Subject: upstream-pr-4290: after a game changes how many swap chain images are
+ active, the next acquire takes the oldest image instead of the one just
+ presented, so 30 to 60 fps recovery no longer stalls (Ocarina, Mario Kart
+ World; nxnative 8bd608fa)
+
+---
+ dm/games/0400486024DEC000/README.md |  1 +
+ dm/games/0400C3F00006E000/README.md |  1 +
+ dm/gfx/nvn/hle_nvn.c                | 21 +++++--
+ dm/gfx/nvn/nvn_obj.h                |  2 +-
+ dm/gfx/tests/t_nvn.c                | 89 ++++++++++++++++++++++++++---
+ docs/agents/symptoms.md             |  1 +
+ docs/reference/frame-rate.md        | 10 +++-
+ 7 files changed, 111 insertions(+), 14 deletions(-)
+
+diff --git a/dm/games/0400486024DEC000/README.md b/dm/games/0400486024DEC000/README.md
+index f1155b26069dd8ed6135c210a7c5db8ea670357f..727796e447100d4df50c32013fecd7ab653de193 100644
+--- a/dm/games/0400486024DEC000/README.md
++++ b/dm/games/0400486024DEC000/README.md
+@@ -569,6 +569,7 @@ Its 37 kernels that correct samples, NDSR's network among them, gave about 0.25
+ - [Compute pipelines built on the submit thread at their first dispatch](../../../docs/reference/frame-rate.md#compute-pipelines-built-on-the-submit-thread-at-their-first-dispatch): frames of 2-4 s on entering a new area; 155 s of the title on a cold Metal cache.
+ - [Raw global memory lookups that start from their last entry](../../../docs/reference/shaders.md#raw-global-memory-lookups-that-start-from-their-last-entry): the foliage, vertex and compute shaders read structures word by word through loaded addresses; about 2 ms less GPU a frame at the spawn point. The shorter load check from [PR #1833](https://github.com/seedds/nxnative/pull/1833) took GPU p50 from 8.05 to 7.85 ms in the standing Kokiri Forest scene on an M6 (macOS 27.2, v131072, 1440×810 with MetalFX spatial to 1920×1080, two clean runs per build from the `c22f30a3` baseline). Presentation timing was unavailable. Retest on the affected M4 is open.
+ - [Stage memory byte stores through a compare-and-swap loop](../../../docs/reference/shaders.md#stage-memory-byte-stores-through-a-compare-and-swap-loop): the foliage mesh shaders, 8.5 ms a frame on an M3 Pro.
++- [Acquiring the same image twice when the active count changes](../../../docs/reference/frame-rate.md#acquiring-the-same-image-twice-when-the-active-count-changes): resolved ([PR #4290](https://github.com/seedds/nxnative/pull/4290)). The game switches active swap chain textures between 2 and 3 thousands of times during play (19,043 changes in a two-hour M5 run). On an M5 with a 120 Hz ProMotion display (`ad24df9cf3cb`, `DM_PRESENT_SNAP=0`), induced drops to 30 fps under forced `333332` and `233332` count patterns left the original host stuck at 30 fps for 8.77 s and ≥10.36 s after the game regained control of the count due to repeated-image GPU spikes on 50 of 300 frames; avoiding repeats returned to 60 fps in ~1.0 s.
+ - [The GPU idles with the next command buffer already committed](../../../docs/reference/frame-rate.md#the-gpu-idles-with-the-next-command-buffer-already-committed): the 25-40 ms frames.
+ - [The uniform copy thread's hand-off convoys on its mutex](../../../docs/reference/frame-rate.md#the-uniform-copy-threads-hand-off-convoys-on-its-mutex): resolved. On one host build (M4 Pro) the replay thread spent half its busy samples in `ubc_wait`, 221-333k instructions a draw and 23-57 ms of submit CPU a frame against 38.9k and 7.1 ms with `DM_NVN_UB_COPY_THREAD=0`; about 35 shadows a frame that `um_overlay` writes into are now copied on the submit thread (PR #2078).
+ - [The 30 Hz display link in fullscreen on a fixed-rate screen](../../../docs/reference/frame-rate.md#the-30-hz-display-link-in-fullscreen-on-a-fixed-rate-screen): 66.7 ms frames at a 30 fps cap in fullscreen on a MacBook Air M4, with the frame-delta change that applies the cap.
+diff --git a/dm/games/0400C3F00006E000/README.md b/dm/games/0400C3F00006E000/README.md
+index 098d345bf3c422e3799544caea6cf24013076afc..a1b8a17e5cb3fe9ed3d65315ad3711003ce31a52 100644
+--- a/dm/games/0400C3F00006E000/README.md
++++ b/dm/games/0400C3F00006E000/README.md
+@@ -196,6 +196,7 @@ Mac regression on the M4 Pro with macOS 27.2.1 and Xcode 27.2, 2026-11-19. Both
+ ## Found on this game
+ 
+ - [HDR colors more saturated than Off, and Off after HDR](../../../docs/reference/rendering.md#hdr-colors-more-saturated-than-off-and-off-after-hdr): its HDR picture has colors outside BT.709, which Game's HDR clipped; both HDR modes showed every color more saturated than Off on a P3 screen. Resolved.
++- [Acquiring the same image twice when the active count changes](../../../docs/reference/frame-rate.md#acquiring-the-same-image-twice-when-the-active-count-changes): resolved ([PR #4290](https://github.com/seedds/nxnative/pull/4290)). In four-player split screen on Mac (headless, `4fc1a4fbdcfd`), 1.9.0 switched between three and two active images and repeated an image on two transitions on the original host.
+ - [A game that changes its present interval every frame filled the log](../../../docs/reference/frame-rate.md#a-game-that-changes-its-present-interval-every-frame-filled-the-log): 11,614 interval changes in a 7-minute 1.8.0 iPhone race before the host frame step covered 1.8.0.
+ - [A lone acquire thread kept its time-constraint policy through a long CPU burst](../../../docs/reference/frame-rate.md#a-lone-acquire-thread-kept-its-time-constraint-policy-through-a-long-cpu-burst): the freezes of up to about a minute at the end of a race ([GitHub issue #1859](https://github.com/seedds/nxnative/issues/1859)). Fixed from its logs and a synthetic measurement, not run on the game; the 12 to 16 s burst itself stays open.
+ - [A residency commit stays blocked in the iPhone kernel](../../../docs/reference/rendering.md#a-residency-commit-stays-blocked-in-the-iphone-kernel) (open).
+diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
+index 86de4b16160de8a883fcd362d71b74e7fc8215a7..f4590f751f7cf0f4e6d6faf0e83b5b23fb361003 100644
+--- a/dm/gfx/nvn/hle_nvn.c
++++ b/dm/gfx/nvn/hle_nvn.c
+@@ -2317,9 +2317,22 @@ NVN(nvnWindowBuilderGetPresentInterval, int, const NVNwindowBuilder *b) { return
+ // The swap chain's textures AcquireTexture hands out: the first nactive (SetNumActiveTextures; the rest stay the game's, unused), or all of them. Super Mario Bros. Wonder sets 2 of its 3
+ // (reported by the S2Arm project), which keeps one frame fewer queued than rotating through all three
+ static int window_active(const win_t *o) { return o->nactive > 0 && o->nactive < o->ntex ? o->nactive : o->ntex; }
++// Pick the least recently acquired active texture in [0, n) and move it to the back of lru.
++// Unlike a modular counter (next++ % n), changing n never collides with the just-presented image
++// and always yields the oldest active slot (minimum ticket / next_ticket / avail).
++static int window_image(win_t *o, int n) {
++    if (n <= 0) return 0;
++    int pos = 0;
++    while (pos < 3 && o->lru[pos] >= n) pos++;
++    int idx = o->lru[pos];
++    for (int i = pos; i < 3; i++) o->lru[i] = o->lru[i + 1];
++    o->lru[3] = (uint8_t)idx;
++    return idx;
++}
+ NVN(nvnWindowInitialize, NVNboolean, NVNwindow *w, const NVNwindowBuilder *b) {
+     const win_builder_t *s = (const win_builder_t *)b; win_t *o = (win_t *)w;
+     memset(o, 0, sizeof *o); o->magic = MAGIC('W', 'I', 'N', 'D'); o->dev = s->dev; o->ntex = s->ntex; o->interval = s->interval; o->nactive = s->nactive;
++    for (int i = 0; i < 4; i++) o->lru[i] = (uint8_t)i;
+     o->offscreen = dm_native_window_offscreen(s->native);
+     memcpy(o->tex, s->tex, sizeof o->tex);
+     LOG("[nvn] WindowInitialize %sswap chain %d textures (%d active), interval %d, first %dx%d format %#x", o->offscreen ? "off-screen " : "", o->ntex, window_active(o), o->interval,
+@@ -2652,8 +2665,7 @@ static int acq_wait_run(acq_wait_t *aw, uint64_t timeout_ns, int *waited, uint64
+ NVN(nvnWindowAcquireTexture, NVNwindowAcquireTextureResult, NVNwindow *w, NVNsync *s, int *idx) {
+     win_t *o = (win_t *)w;
+     if (o->offscreen) {   // nothing shows its frames, so nothing holds a texture: free once the commands before this point are done
+-        int n = window_active(o);
+-        *idx = n ? o->next++ % n : 0;
++        *idx = window_image(o, window_active(o));
+         if (s) nvn_sync_set_acq_fence((sync_t *)s, mtl_last_fence());
+         return NVN_WINDOW_ACQUIRE_TEXTURE_RESULT_SUCCESS;
+     }
+@@ -2664,18 +2676,17 @@ NVN(nvnWindowAcquireTexture, NVNwindowAcquireTextureResult, NVNwindow *w, NVNsyn
+     pthread_mutex_unlock(&acq_mu);
+     if (prev) { int dummy = 0; acq_wait_run(prev, UINT64_MAX, &dummy, NULL); acq_wait_unref(prev); }
+ 
+-    int n = window_active(o);
+-    *idx = n ? o->next++ % n : 0;
+     if (!dm_detclock_enabled()) {   // Register the acquire thread as a time-constraint thread (no longer registered only when it "arrived early": it must also declare itself when it is constantly behind in the hot state)
+         uint64_t period = present_period(o);
+         rt_acquire(rt_period_ns(o, period));
+     }
+-    // Snapshot this slot's earliest display-release time and take ownership of its previous present receipt and successor-present receipt atomically,
++    // Select the least recently acquired active texture and snapshot its earliest display-release time and previous/successor present receipts atomically,
+     // before a concurrent present thread can enqueue a new present for *idx. Horizon hands an image back once the compositor has taken the next present
+     // in its place, so the GPU has finished that later frame: games pace their CPU-written per-frame data by the acquire's sync alone (Xenoblade DE/3/2).
+     uint64_t at = 0, tk = 0, nx = 0;
+     int acq_next = acq_next_on();
+     pthread_mutex_lock(&acq_mu);
++    *idx = window_image(o, window_active(o));
+     if (*idx >= 0 && *idx < 4) {
+         at = o->avail[*idx];
+         tk = o->ticket[*idx]; o->ticket[*idx] = 0;
+diff --git a/dm/gfx/nvn/nvn_obj.h b/dm/gfx/nvn/nvn_obj.h
+index 2a9dd1a31a9a92a1e2bf019c8f93266dfae9aa6a..45939b18edc63949564794060e62b95e3a13c34c 100644
+--- a/dm/gfx/nvn/nvn_obj.h
++++ b/dm/gfx/nvn/nvn_obj.h
+@@ -76,7 +76,7 @@ typedef struct { uint32_t magic; volatile uint32_t *val; const pool_t *pool; int
+ typedef struct { NVNdevice *dev; void *native; int32_t ntex, interval; NVNtexture *tex[4]; int32_t nactive; } win_builder_t;
+ FITS(win_builder_t, NVNwindowBuilder);
+ // avail[i]: time at which swapchain image i can be acquired again (ns, monotonic clock) = its display time + one present period; pace: target time of this window's present pacer
+-typedef struct { uint32_t magic; NVNdevice *dev; int32_t ntex, interval, next, crop[4], offscreen; NVNtexture *tex[4]; uint64_t presents, avail[4], pace, ticket[4], next_ticket[4]; int32_t nactive, follow, last_pres; void *pending_acq; } win_t;   // ticket[i]: receipt of the most recent present of image i; next_ticket[i]: receipt of the first present after image i's most recent present (Horizon returns image i once that successor present has run); last_pres: idx + 1 of the most recent present (0 = none); nactive as in win_builder_t; follow: see nvn_pace_follow; pending_acq: deferred acquire wait not yet consumed
++typedef struct { uint32_t magic; NVNdevice *dev; int32_t ntex, interval; uint8_t lru[4]; int32_t crop[4], offscreen; NVNtexture *tex[4]; uint64_t presents, avail[4], pace, ticket[4], next_ticket[4]; int32_t nactive, follow, last_pres; void *pending_acq; } win_t;   // lru: texture indices from least to most recently acquired; ticket[i]: receipt of the most recent present of image i; next_ticket[i]: receipt of the first present after image i's most recent present (Horizon returns image i once that successor present has run); last_pres: idx + 1 of the most recent present (0 = none); nactive as in win_builder_t; follow: see nvn_pace_follow; pending_acq: deferred acquire wait not yet consumed
+ FITS(win_t, NVNwindow);
+ 
+ // Command buffer: commands are written into the command memory given by the game (AddCommandMemory), and the list that strings a recording's pieces together into its control memory
+diff --git a/dm/gfx/tests/t_nvn.c b/dm/gfx/tests/t_nvn.c
+index 9b940cd49c379aaca5d00df8901090aedef2b859..ce31bd57df111dc2c7cdd5c1290223985eaec652 100644
+--- a/dm/gfx/tests/t_nvn.c
++++ b/dm/gfx/tests/t_nvn.c
+@@ -1712,7 +1712,7 @@ int main(void) {
+             P(nvnQueueFinish)(&q); P(nvnQueueFinish)(&q2);
+             P(nvnWindowFinalize)(&w3);
+ 
+-            // (d1) Image-count change 3 -> 2: image 1 still waits on held present 2, and image 0 keeps its successor present (present 1) after image 1 is re-presented
++            // (d1) Image-count change 3 -> 2: oldest active image 0 is free immediately while inactive image 2's present is held, image 1 still waits on held present 2, and image 0 keeps its successor receipt after image 1 is re-presented
+             EXPECT("3->2 window initializes", 1, P(nvnWindowInitialize)(&w3, &wb3));
+             ev_mem[0] = 0;
+             P(nvnWindowAcquireTexture)(&w3, &s_acq, &i0); P(nvnSyncWait)(&s_acq, UINT64_MAX);
+@@ -1727,8 +1727,15 @@ int main(void) {
+             P(nvnQueueSubmitCommands)(&q, 1, &h_hold);
+             P(nvnQueuePresentTexture)(&q, &w3, i2);
+             ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w3, 2);
+-            P(nvnWindowAcquireTexture)(&w3, &s_acq, &r1);   // 3 % 2 == 1
+-            EXPECT("3->2: next acquire returns image 1", 1, r1);
++            P(nvnWindowAcquireTexture)(&w3, &s_acq, &r0);   // oldest active image is 0 (successor present 1 is already done)
++            EXPECT("3->2: next acquire returns oldest image 0", 0, r0);
++            P(nvnQueueWaitSync)(&q2, &s_acq);
++            P(nvnQueueFenceSync)(&q2, &s_q2, NVN_SYNC_CONDITION_ALL_GPU_COMMANDS_COMPLETE, 0);
++            r_q2 = P(nvnSyncWait)(&s_q2, 2000000000ull);
++            r_next = P(nvnSyncWait)(&s_acq, 2000000000ull);
++            EXPECT("3->2: image 0 passes while inactive image 2's present is held", 1, (r_q2 == 0 || r_q2 == 1) && (r_next == 0 || r_next == 1));
++            P(nvnWindowAcquireTexture)(&w3, &s_acq, &r1);   // next oldest active image is 1 (still waiting on held present 2)
++            EXPECT("3->2: following acquire returns image 1", 1, r1);
+             P(nvnQueueWaitSync)(&q2, &s_acq);
+             P(nvnQueueFenceSync)(&q2, &s_q2, NVN_SYNC_CONDITION_ALL_GPU_COMMANDS_COMPLETE, 0);
+             EXPECT("3->2: q2 parks on image 1 acquire sync while inactive image 2's present is held", NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED, P(nvnSyncWait)(&s_q2, 200000000ull));
+@@ -1738,7 +1745,10 @@ int main(void) {
+             r_next = P(nvnSyncWait)(&s_acq, 5000000000ull);
+             EXPECT("3->2: image 1 proceeds once image 2's present runs", 1, (r_q2 == 0 || r_q2 == 1) && (r_next == 0 || r_next == 1));
+             P(nvnQueueFinish)(&q); P(nvnQueueFinish)(&q2);
+-            // Re-present image 1 behind an unsignaled event; image 0's successor must still be present 1 (non-zero, already done), not lost or replaced by the new present of image 1
++            // Present 0 then 1 (done), then re-present 1 behind an unsignaled event; image 0's successor must stay the finished present of 1, not be lost or replaced by the held re-present
++            P(nvnQueuePresentTexture)(&q, &w3, r0);
++            P(nvnQueuePresentTexture)(&q, &w3, r1);
++            P(nvnQueueFinish)(&q);
+             ev_mem[0] = 0;
+             P(nvnCommandBufferBeginRecording)(&cb);
+             P(nvnCommandBufferWaitEvent)(&cb, &ev, NVN_EVENT_WAIT_MODE_EQUAL, 1);
+@@ -1746,8 +1756,8 @@ int main(void) {
+             P(nvnQueueSubmitCommands)(&q, 1, &h_hold);
+             P(nvnQueuePresentTexture)(&q, &w3, r1);
+             EXPECT("3->2: image 0 retains its own successor receipt after image 1 is re-presented", 1, ((win_t *)&w3)->next_ticket[0] != 0);
+-            P(nvnWindowAcquireTexture)(&w3, &s_acq, &r0);   // 4 % 2 == 0
+-            EXPECT("3->2: following acquire returns image 0", 0, r0);
++            P(nvnWindowAcquireTexture)(&w3, &s_acq, &r0);
++            EXPECT("3->2: re-acquire returns image 0", 0, r0);
+             r_next = P(nvnSyncWait)(&s_acq, 2000000000ull);
+             EXPECT("3->2: image 0 waits on original successor (present 1), not new held present of image 1", 1, r_next == NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED || r_next == NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED);
+             P(nvnEventSignal)(&ev, NVN_EVENT_SIGNAL_MODE_WRITE, 1);
+@@ -2409,10 +2419,75 @@ int main(void) {
+         EXPECT("2 of 3 active: textures 0 1 0 1", 101, seq);
+         ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, 3);
+         int seen = 0;
+-        for (int k = 0; k < 3; k++) { P(nvnWindowAcquireTexture)(&w4, NULL, &ix); seen |= 1 << ix; P(nvnQueuePresentTexture)(&q, &w4, ix); }
++        for (int k = 0; k < 3; k++) {
++            P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++            if (!k) EXPECT("2->3 after 0 1 0 1: pick unused texture 2", 2, ix);
++            seen |= 1 << ix; P(nvnQueuePresentTexture)(&q, &w4, ix);
++        }
+         EXPECT("3 active again: every texture handed out", 7, seen);
+         ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, 4);
+         EXPECT("4 of 3 (out of range): all stay active", 3, ((get_w)proc("nvnWindowGetNumActiveTextures"))(&w4));
++        P(nvnWindowFinalize)(&w4);
++        ((set_b)proc("nvnWindowBuilderSetNumActiveTextures"))(&wb4, 3);
++        // 3->2 after 0 1 2: oldest active image is 0 (3 frames old), not 1 (2 frames old)
++        P(nvnWindowInitialize)(&w4, &wb4);
++        for (int k = 0; k < 3; k++) { P(nvnWindowAcquireTexture)(&w4, NULL, &ix); P(nvnQueuePresentTexture)(&q, &w4, ix); }
++        ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, 2);
++        P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++        EXPECT("3->2 after 0 1 2: pick oldest active image 0", 0, ix);
++        P(nvnQueuePresentTexture)(&q, &w4, ix);
++        P(nvnWindowFinalize)(&w4);
++        // 3->2 after 0 1 2 0 1, then 1 active, then 1->2
++        P(nvnWindowInitialize)(&w4, &wb4);
++        for (int k = 0; k < 5; k++) { P(nvnWindowAcquireTexture)(&w4, NULL, &ix); P(nvnQueuePresentTexture)(&q, &w4, ix); }
++        ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, 2);
++        P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++        EXPECT("3->2 after 0 1 2 0 1: continue with 0", 0, ix);
++        P(nvnQueuePresentTexture)(&q, &w4, ix);
++        ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, 1);
++        P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++        EXPECT("one active image", 0, ix);
++        P(nvnQueuePresentTexture)(&q, &w4, ix);
++        ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, 2);
++        P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++        EXPECT("1->2: use the other image", 1, ix);
++        P(nvnQueuePresentTexture)(&q, &w4, ix);
++        P(nvnWindowFinalize)(&w4);
++        // Recurring count changes never reuse an image earlier than the active count allows.
++        P(nvnWindowInitialize)(&w4, &wb4);
++        int early = 0, last = -1, prior = -1;
++        for (int k = 0; k < 30; k++) {
++            int count = k == 5 || (k >= 12 && k % 6 < 2) ? 2 : 3;
++            ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, count);
++            P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++            if (k >= 12 && (ix == last || (count == 3 && ix == prior))) early++;
++            prior = last; last = ix;
++            P(nvnQueuePresentTexture)(&q, &w4, ix);
++        }
++        EXPECT("reactivation: no early reuse after a prior skip", 0, early);
++        P(nvnWindowFinalize)(&w4);
++        // Brief and sustained 2->3 expansions immediately use the oldest (unused) third image.
++        P(nvnWindowInitialize)(&w4, &wb4);
++        int brief_early = 0, used_at[3] = {-100, -100, -100};
++        for (int k = 0; k < 24; k++) {
++            int count = k >= 6 && k % 6 == 1 ? 3 : 2;
++            ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, count);
++            P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++            if (k == 7) EXPECT("brief 2->3 after odd alternation: pick unused texture 2", 2, ix);
++            if (k - used_at[ix] < count) brief_early++;
++            used_at[ix] = k;
++            P(nvnQueuePresentTexture)(&q, &w4, ix);
++        }
++        EXPECT("brief 2->3 expansions maintain full age >= active count", 0, brief_early);
++        ((set_w)proc("nvnWindowSetNumActiveTextures"))(&w4, 3);
++        seen = 0;
++        for (int k = 0; k < 3; k++) {
++            P(nvnWindowAcquireTexture)(&w4, NULL, &ix);
++            seen |= 1 << ix;
++            P(nvnQueuePresentTexture)(&q, &w4, ix);
++        }
++        EXPECT("sustained expansion after alternation uses all three images", 7, seen);
++        P(nvnWindowFinalize)(&w4);
+         mtl_present_flush();
+     }
+ 
+diff --git a/docs/agents/symptoms.md b/docs/agents/symptoms.md
+index 2e3fee519c98644ba8a16d585d11a76abcd345a9..422e530127a6901dfa31a211eef574c7d05e039b 100644
+--- a/docs/agents/symptoms.md
++++ b/docs/agents/symptoms.md
+@@ -855,6 +855,7 @@ One line per symptom in the [subsystem references](../reference/): what you see
+ - a game the profile upgrades to 60 fps (`fps_target 60`, `present_interval display`) drops to about 25 fps in a window on an M2 Pro, from the first frames and in every scene, with no red line, once `nn::vi::ListFrameHistory` lists the presents (Layer frame history). On an M6 it runs at 54–58 fps with 33 ms frames and empty display-link ticks. The `present interval set by the game` in the `interval mode display` line is 2. → [A game's own present pacing reads the interval the window presents at](../reference/frame-rate.md#a-games-own-present-pacing-reads-the-interval-the-window-presents-at)
+ - a few minutes of a game's log are megabytes of two lines, `the game sets present interval 1 → 2` (or `2 → 1`) and `present thread time-constraint policy (period … ms, computation … ms) set`, a pair for almost every frame. Mario Kart World 1.8.0 on an iPhone, a 7-minute race: 11,614 changes, and the two lines were 23,307 of the log's 27,529 lines and 1.9 of its 2.8 MB. Nearly all of them came after the frame rate had fallen from 60 to 42 to 48 fps; the first 200 s of the run had 92. → [A game that changes its present interval every frame filled the log](../reference/frame-rate.md#a-game-that-changes-its-present-interval-every-frame-filled-the-log)
+ - a game that asks NVN for fewer active swap chain textures than it gave the window gets one frame more queued between its rendering and the screen than it chose (input latency), with a log line `WindowBuilderSetNumActiveTextures n (the host rotates through the SetTextures count)`. → [Swap chain textures a game leaves inactive](../reference/frame-rate.md#swap-chain-textures-a-game-leaves-inactive)
++- after a drop to 30 fps, a game that changes the number of active swap chain images can take seconds to return to 60. A long GPU frame can recur every sixth frame. → [Acquiring the same image twice when the active count changes](../reference/frame-rate.md#acquiring-the-same-image-twice-when-the-active-count-changes)
+ - Donkey Kong Bananza ran its heavy areas at 15 fps where its GPU took about 46 ms a frame: the frames came every 66.7 ms, and the presentation thread spent 85% of its time in `nvnWindowAcquireTexture` waiting for display-link ticks. → [Odd present intervals on the 30 Hz display link](../reference/frame-rate.md#odd-present-intervals-on-the-30-hz-display-link)
+ - Donkey Kong Bananza drops from 60 straight to 30 fps whenever a frame runs past one vsync (or to 20 in its heaviest views), on a ProMotion Mac that could show 40–58 fps; the log has `the game sets present interval 1 → 2 (from main+0x204c20)` and no line for the VRR calls. → [A Switch 2 game's VRR rate paces presentation](../reference/frame-rate.md#a-switch-2-games-vrr-rate-paces-presentation)
+ - with `present_interval display`, `DM_PRESENT_HZ=120` and `DM_PRESENT_LINK=2` (a 120 Hz display link) a game stays at 60 fps although its frame takes 8 ms; the display link logs about two ticks per present. With a requested 90 Hz, truncating the tick conversion instead allows 120 fps (reproduced through the real acquire with simulated link ticks). → [One frame per tick of a 120 Hz display link](../reference/frame-rate.md#one-frame-per-tick-of-a-120-hz-display-link)
+diff --git a/docs/reference/frame-rate.md b/docs/reference/frame-rate.md
+index 8681fdbdbc93c275de8c515b85fbb9a11a2ae1d7..a46f9a5d3a3988917be750d2a5d54ec54954d575 100644
+--- a/docs/reference/frame-rate.md
++++ b/docs/reference/frame-rate.md
+@@ -576,9 +576,17 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
+ - **Symptom:** a game that asks NVN for fewer active swap chain textures than it gave the window gets one frame more queued between its rendering and the screen than it chose (input latency), with a log line `WindowBuilderSetNumActiveTextures n (the host rotates through the SetTextures count)`.
+ - **Cause:** `nvnWindowBuilderSetNumActiveTextures` / `nvnWindowSetNumActiveTextures` limit `nvnWindowAcquireTexture` to the first n textures of the swap chain. The host only logged them and rotated through all of them, and their getters were unimplemented (a red line and 0).
+ - **Fix:** the window keeps the count (`nactive` in `win_t` and `win_builder_t`) and the acquire rotates through `window_active` textures; the getters answer it. A count outside 1 to the swap chain's own is a red line and keeps all of them. `WindowInitialize`'s log line names the active count.
+-- **Found on:** no game on the Mac's drives: every one that calls it (Mario vs. Donkey Kong 2 of 2; 11 others, among them Fire Emblem Engage, Super Mario RPG and Super Monkey Ball Banana Rumble, 3 of 3) asks for its whole swap chain. The S2Arm project reports that [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md) sets 2 of its 3; not run here.
++- **Found on:** Mario vs. Donkey Kong requested both images on Mac. Eleven other games, including Fire Emblem Engage, Super Mario RPG and Super Monkey Ball Banana Rumble, requested all three. Ocarina of Time and Mario Kart World [change the active count during play](#acquiring-the-same-image-twice-when-the-active-count-changes). The S2Arm project reports that [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md) sets 2 of its 3; not run here.
+ - **Check:** `t_nvn` (`2 of 3 active: textures 0 1 0 1`, the window's own call, a count out of range).
+ 
++### Acquiring the same image twice when the active count changes
++
++- **Symptom:** after a drop to 30 fps, a game that changes the number of active swap chain images can take seconds to return to 60. A long GPU frame can recur every sixth frame.
++- **Cause:** `nvnWindowAcquireTexture` chose the swap chain index with a modular counter (`o->next++ % n`). Reducing the active count from three to two after handing out `0 1 2 0 1` makes the counter pick `5 % 2 = 1`, the image just presented; expanding from two to three after `0 1 0 1` similarly picks `4 % 3 = 1`. Acquiring an image still in use waits on its present/GPU ticket and breaks the run of on-time frames the frame step needs to step back up.
++- **Fix:** replace `win_t.next` with a 4-byte least-recently-acquired order (`lru[4]`, initialized to `{0, 1, 2, 3}` in `nvnWindowInitialize`). `window_image` (`hle_nvn.c`, used for both onscreen and offscreen windows) picks the oldest index below `window_active(o)` and moves it to the back. Constant active counts rotate `0..n-1` as before, and every count transition yields the oldest active slot (minimum `ticket`, `next_ticket`, and `avail`). Per-image waits and the frame step are unchanged.
++- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md) on Mac during recovery from 30 fps. [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) also acquired the same image twice in a row when entering four-player split screen ([PR #4290](https://github.com/seedds/nxnative/pull/4290)).
++- **Check:** `t_nvn` covers `2 → 3`, `3 → 2` after both `0 1 2` and `0 1 2 0 1`, `1 → 2`, recurring count changes, and brief and sustained `2 → 3` expansions.
++
+ ### Odd present intervals on the 30 Hz display link
+ 
+ - **Symptom:** Donkey Kong Bananza ran its heavy areas at 15 fps where its GPU took about 46 ms a frame: the frames came every 66.7 ms, and the presentation thread spent 85% of its time in `nvnWindowAcquireTexture` waiting for display-link ticks.

@@ -2,6 +2,10 @@
 
 NXForge releases are tagged `vX.Y.Z` on `main` ([UPSTREAM.md](UPSTREAM.md#versions) has the rules). Each entry lists what NXForge adds on top of [nxnative](https://github.com/seedds/nxnative); upstream's own changes come in through the merges it names.
 
+## 0.66.1 (2026-12-22)
+
+- Ocarina of Time and Mario Kart World on a 120 Hz ProMotion Mac: when a game changes how many swap chain images it uses (both do, thousands of times a session), the next frame takes the oldest image instead of the one just shown, so a drop to 30 fps recovers to 60 instead of sticking. Upstream nxnative PR #4290 (8bd608fa), carried as patch 0046 until the next engine move. Rebuild a game to get it.
+
 ## 0.66.0 (2026-12-03)
 
 - **The engine moves to the newest nxnative** (upstream `c2350dae`, 795 commits past the last pin `2d0773f4`). For Ocarina of Time: more of the HUD and menus fit taller screens (16:10 and Auto on a MacBook), upstream's own screen-shape stubs (#3037) now that they landed, a steadier frame step after a step down, and thousands more prewarm rows from players' runs. For Mario Kart World: more prewarm seeds. Also: HDR output and frame generation (below), Rumble strength up to 16, and many replay and shader speed-ups.
